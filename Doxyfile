@@ -1,0 +1,28 @@
+# Doxygen configuration for the C/C++ sources and the Python modules (which use
+# `"""!` docstrings). Generate with `doxygen` from the repository root; the HTML lands
+# in docs/doxygen/html/index.html (git-ignored).
+PROJECT_NAME           = "AD drug-combination solvers"
+PROJECT_BRIEF          = "Exact search, simulated annealing (C / AVX2) and QAOA (CUDA-Q) for choosing k of n drugs"
+OUTPUT_DIRECTORY       = docs/doxygen
+INPUT                  = include src python tests README.md
+USE_MDFILE_AS_MAINPAGE = README.md
+FILE_PATTERNS          = *.h *.hpp *.c *.cpp *.py
+RECURSIVE              = YES
+EXCLUDE_PATTERNS       = */__pycache__/* */asm/*
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = YES
+EXTRACT_ANON_NSPACES   = YES
+EXTRACT_PRIVATE        = NO
+JAVADOC_AUTOBRIEF      = NO
+OPTIMIZE_OUTPUT_FOR_C  = NO
+SOURCE_BROWSER         = YES
+GENERATE_LATEX         = NO
+GENERATE_TREEVIEW      = YES
+HAVE_DOT               = NO
+WARN_IF_UNDOCUMENTED   = NO
+WARN_NO_PARAMDOC       = NO
+QUIET                  = YES
+# Strip CUDA-Q's kernel marker so Doxygen parses the kernels as plain functions.
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+PREDEFINED             = __qpu__= PYBIND11_MODULE(name,m)=void pybind11_module_##name(m)

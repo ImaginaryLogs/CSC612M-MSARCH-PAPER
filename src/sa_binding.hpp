@@ -1,11 +1,15 @@
-// sa_binding.hpp: the pybind11 adapter shared by the simulated-annealing extensions,
-// module_2 (platform "scalar", src/sa_scalar.c) and module_2_avx (platform "avx2",
-// src/sa_avx2.c + src/asm/sa_avx2.asm). Both C cores have the same signature, so one
-// adapter unpacks the Python Instance and ModuleConfig, calls whichever core it is
-// given, and packs the answer into the dict that module_interface.run_module() expects.
-// @see docs/modules/module-interface.md
-
 #pragma once
+/**
+ * @file sa_binding.hpp
+ * @brief The pybind11 adapter shared by the simulated-annealing extensions: module_2
+ *        (platform "scalar", src/sa_scalar.c) and module_2_avx (platform "avx2",
+ *        src/sa_avx2.c + src/asm/sa_avx2.asm).
+ *
+ * Both C cores have the same signature, so one adapter unpacks the Python Instance and
+ * ModuleConfig, calls whichever core it is given, and packs the answer into the dict that
+ * module_interface.run_module() expects.
+ * @see docs/modules/module-interface.md
+ */
 
 #include "sa_scalar.h"
 
@@ -19,14 +23,26 @@
 #include <string>
 #include <vector>
 
+/// @brief The shared pybind11 adapter of the simulated-annealing extensions.
 namespace sa_binding {
 
 namespace py = pybind11;
 
+/// A contiguous float32 view of a numpy array (converted if needed).
 using FloatArray = py::array_t<float, py::array::c_style | py::array::forcecast>;
+/// Signature of an SA core: sa_scalar_solve() or sa_avx2_solve().
 using SolveFn = SaStatus (*)(const SaProblem *, const SaSettings *, SaResult *, uint8_t *);
+// The same, also filling a chains x sweeps x 2 energy trace (sa_scalar_solve_traced).
+using TracedSolveFn = SaStatus (*)(const SaProblem *, const SaSettings *, SaResult *, uint8_t *,
+                                   float *);
 
-// Turns a failure status from a C core into the Python exception that fits it.
+/**
+ * @brief Turns a failure status from a C core into the Python exception that fits it.
+ * SA_ERR_NO_MEMORY -> MemoryError, SA_ERR_UNSUPPORTED_CPU -> RuntimeError, any other
+ * failure -> ValueError; SA_OK returns normally.
+ * @param status The core's status.
+ * @param platform Platform name for the message.
+ */
 inline void throw_for_status(SaStatus status, const std::string &platform) {
     switch (status) {
     case SA_OK:
@@ -40,10 +56,26 @@ inline void throw_for_status(SaStatus status, const std::string &platform) {
     }
 }
 
-// Solves one Instance under one ModuleConfig with `solve_fn`. `module` and `platform`
-// only label the error messages.
+/**
+ * @brief Solves one Instance under one ModuleConfig with an SA core.
+ *
+ * w and P are borrowed from the numpy arrays, not copied. The GIL is released during the
+ * solve, and t_kernel times only the core call.
+ * @param instance  A data_collectors.Instance.
+ * @param config    A module_interface.ModuleConfig; T0 and T1 are required.
+ * @param module    Extension name, for error messages.
+ * @param platform  Platform this extension implements; config.platform must match.
+ * @param solve_fn  The SA core.
+ * @param traced_fn The same core with an energy trace, run instead when
+ *                  config.record_process is set; nullptr (e.g. AVX2) refuses that flag.
+ * @return The RunResultsMessage solver fields as a dict, plus "trace" (with trace_steps)
+ *         and "energy_trace" (with record_process).
+ * @throws std::runtime_error on a platform mismatch; std::invalid_argument on bad shapes,
+ *         missing temperatures, or a status the core rejects.
+ */
 inline py::dict solve(py::object instance, py::object config, const std::string &module,
-                      const std::string &platform, SolveFn solve_fn) {
+                      const std::string &platform, SolveFn solve_fn,
+                      TracedSolveFn traced_fn = nullptr) {
     const std::string requested = config.attr("platform").cast<std::string>();
     if (requested != platform) {
         throw std::runtime_error(module + " only implements platform='" + platform + "'; '" +
@@ -84,6 +116,19 @@ inline py::dict solve(py::object instance, py::object config, const std::string 
     settings.t1 = t1.cast<double>();
     settings.trace_steps = config.attr("trace_steps").cast<int>();
 
+    const bool record_process =
+        py::hasattr(config, "record_process") && config.attr("record_process").cast<bool>();
+    if (record_process && traced_fn == nullptr) {
+        throw std::invalid_argument(
+            "platform '" + platform + "' cannot record its energy trace (record_process); use "
+            "platform 'scalar', which makes the same decisions for the same seed");
+    }
+    std::vector<float> energy_trace;
+    if (record_process && settings.chains > 0 && settings.sweeps > 0) {
+        energy_trace.resize(static_cast<size_t>(settings.chains) *
+                            static_cast<size_t>(settings.sweeps) * 2);
+    }
+
     // Output buffers owned here and filled by the C core.
     std::vector<int> best(static_cast<size_t>(k > 0 ? k : 1));
     SaResult result{};
@@ -98,7 +143,10 @@ inline py::dict solve(py::object instance, py::object config, const std::string 
     const auto start = std::chrono::steady_clock::now();
     {
         py::gil_scoped_release unlocked;  // a long run should not freeze other Python threads
-        status = solve_fn(&problem, &settings, &result, trace.empty() ? nullptr : trace.data());
+        uint8_t *trace_ptr = trace.empty() ? nullptr : trace.data();
+        status = energy_trace.empty()
+                     ? solve_fn(&problem, &settings, &result, trace_ptr)
+                     : traced_fn(&problem, &settings, &result, trace_ptr, energy_trace.data());
     }
     const auto stop = std::chrono::steady_clock::now();
     throw_for_status(status, platform);
@@ -117,6 +165,13 @@ inline py::dict solve(py::object instance, py::object config, const std::string 
         out["trace"] = py::array_t<uint8_t>(
             {static_cast<py::ssize_t>(settings.chains), static_cast<py::ssize_t>(settings.trace_steps)},
             trace.data());
+    }
+    if (!energy_trace.empty()) {
+        // [chain][sweep][0 = current energy, 1 = best so far], at the end of each sweep.
+        out["energy_trace"] = py::array_t<float>(
+            {static_cast<py::ssize_t>(settings.chains), static_cast<py::ssize_t>(settings.sweeps),
+             static_cast<py::ssize_t>(2)},
+            energy_trace.data());
     }
     return out;
 }

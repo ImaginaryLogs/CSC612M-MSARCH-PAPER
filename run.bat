@@ -6,15 +6,30 @@ rem                             tests, rebuild. Offers the first-time setup if n
 rem   run.bat <main.py options> passes the options straight to python\main.py, e.g.
 rem       run.bat --synthetic 1000 --platforms scalar avx2 --k 5 --t0 2.0 --t1 0.02
 rem
+rem   run.bat --skip-cudaq ... skips the CUDA-Q (nvq++) check; same as AD_SKIP_CUDAQ=1.
+rem
+rem CUDA-Q (platform "qaoa") has no native Windows build: it is installed and built inside
+rem WSL 2 -- see docs\setup\cuda-q.md. Rebuilding here checks WSL for nvq++ and stops if
+rem it is missing, unless the check is skipped.
+rem
 rem First-time setup (done for you when missing) needs Python 3.11+ with the "py"
 rem launcher, Visual Studio with C++ and CMake, and NASM for the AVX2 module.
 setlocal
 cd /d "%~dp0"
 set "PY=%CD%\.venv\Scripts\python.exe"
 
+rem Strip --skip-cudaq from the arguments; the rest go to python\main.py.
+set "ARGS="
+:parse_args
+if "%~1"=="" goto :args_done
+if /i "%~1"=="--skip-cudaq" (set "AD_SKIP_CUDAQ=1") else set ARGS=%ARGS% %1
+shift
+goto :parse_args
+:args_done
+
 if not exist "%PY%" goto :offer_setup
 if not exist "python\module_2_avx*.pyd" goto :offer_build
-if not "%~1"=="" goto :pass_through
+if defined ARGS goto :pass_through
 
 :menu
 cls
@@ -68,6 +83,7 @@ goto :done
 
 :rebuild
 echo.
+call :check_cudaq || goto :done
 call :find_cmake
 if not defined CMAKE_BIN goto :no_cmake
 "%CMAKE_BIN%cmake.exe" -S . -B build -DAD_BUILD_PYTHON=ON -DPython_EXECUTABLE="%PY%" || goto :failed
@@ -78,7 +94,7 @@ echo Built, and the modules are copied into python\.
 goto :done
 
 :pass_through
-"%PY%" python\main.py %*
+"%PY%" python\main.py%ARGS%
 exit /b %ERRORLEVEL%
 
 :offer_setup
@@ -98,6 +114,22 @@ set "ANSWER=Y"
 set /p "ANSWER=Build them now? [Y/n]: "
 if /i not "%ANSWER%"=="Y" exit /b 1
 goto :rebuild
+
+:check_cudaq
+rem Fails (errorlevel 1) when nvq++ is not installed in WSL, unless AD_SKIP_CUDAQ=1.
+if "%AD_SKIP_CUDAQ%"=="1" (
+  echo Skipping the CUDA-Q check; platform "qaoa" will be unavailable.
+  exit /b 0
+)
+where wsl >nul 2>nul || goto :no_cudaq
+wsl -e bash -c "command -v nvq++ >/dev/null || test -x /opt/nvidia/cudaq/bin/nvq++" >nul 2>nul || goto :no_cudaq
+echo CUDA-Q found in WSL. Build the "qaoa" module from WSL with scripts/build_native.sh.
+exit /b 0
+:no_cudaq
+echo CUDA-Q (nvq++) was not found in WSL; it is needed for platform "qaoa".
+echo Install it with docs\setup\cuda-q.md, or skip this check:
+echo   run.bat --skip-cudaq     or     set AD_SKIP_CUDAQ=1
+exit /b 1
 
 :find_cmake
 rem Sets CMAKE_BIN to the folder holding cmake.exe and ctest.exe (with a trailing \):

@@ -1,7 +1,12 @@
-// Worked example of module.hpp: the exact_cpu brute-force oracle, exposed to Python
-// as the `module_1` pybind11 extension. Scalar/AVX2/CUDA simulated annealing land in
-// their own src/module_*.cpp files later, bound the same way.
-// @see docs/modules/module-interface.md
+/**
+ * @file module_1.cpp
+ * @brief The exact_cpu brute-force oracle (module.hpp), exposed to Python as the
+ *        `module_1` pybind11 extension.
+ *
+ * The simulated-annealing backends live in their own extensions (module_2, module_2_avx)
+ * and QAOA in module_3_qaoa, bound the same way.
+ * @see docs/modules/module-interface.md
+ */
 
 #include "module.hpp"
 
@@ -91,6 +96,10 @@ Result solve_exact(const Instance& inst) {
 
 namespace {
 
+/**
+ * @brief data_collectors.Instance -> combo::Instance (copies w and P as float).
+ * @throws std::invalid_argument if w or P has the wrong shape.
+ */
 combo::Instance instance_from_py(const py::object& instance) {
     combo::Instance inst;
     inst.id = instance.attr("id").cast<std::string>();
@@ -114,6 +123,7 @@ combo::Instance instance_from_py(const py::object& instance) {
     return inst;
 }
 
+/// @brief module_interface.ModuleConfig -> combo::Config (None temperatures become -1).
 combo::Config config_from_py(const py::object& config) {
     combo::Config cfg;
     cfg.platform = config.attr("platform").cast<std::string>();
@@ -129,6 +139,7 @@ combo::Config config_from_py(const py::object& config) {
     return cfg;
 }
 
+/// @brief combo::Result -> the dict module_interface.run_module() expects.
 py::dict result_to_py(const combo::Result& res) {
     py::dict out;
     out["best"] = res.best;
@@ -142,6 +153,13 @@ py::dict result_to_py(const combo::Result& res) {
     return out;
 }
 
+/**
+ * @brief Python entry point: solves one Instance under one ModuleConfig by exact search.
+ * @param instance A data_collectors.Instance.
+ * @param config A module_interface.ModuleConfig with platform "exact_cpu".
+ * @return The RunResultsMessage solver fields as a dict; t_kernel times solve_exact() only.
+ * @throws std::runtime_error for any other platform.
+ */
 py::dict solve(py::object instance, py::object config) {
     const combo::Instance inst = instance_from_py(instance);
     const combo::Config cfg = config_from_py(config);

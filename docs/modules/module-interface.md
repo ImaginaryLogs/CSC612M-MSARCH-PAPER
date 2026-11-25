@@ -11,7 +11,7 @@ Built as a pybind11 extension module from `include/module.hpp` + `src/module_1.c
 - `src/module_2.cpp` — the `scalar` simulated annealing (`src/sa_scalar.c`), bound as `module_2.solve(instance, config)`
 - `src/module_2_avx.cpp` — the `avx2` simulated annealing (`src/sa_avx2.c` + the NASM kernel `src/asm/sa_avx2.asm`), bound as `module_2_avx.solve(instance, config)`; `module_2_avx.supported()` says whether the CPU has AVX2. Same decisions as `module_2` for the same seed — see [`sa-avx2.md`](sa-avx2.md). Both SA modules share their unpack/pack code in `src/sa_binding.hpp`
 - `cuda/module_3.cu` — TODO: CUDA simulated annealing
-- CUDA-Q stays pure Python — it already has a clean API, no C++ needed
+- `src/module_3_qaoa.cpp` — the `qaoa` platform, compiled by CUDA-Q's `nvq++` in its own CMake project (`src/qaoa/CMakeLists.txt`; pipeline in `src/qaoa/`, headers in `include/qaoa/`) so its timings are taken in C++ like the SA backends. See [`qaoa-cudaq.md`](qaoa-cudaq.md) for the pipeline. It runs **in a separate worker process**: CUDA-Q's plugins only load when made global (`RTLD_GLOBAL`, listed in the `module_3_qaoa.preload` sidecar), and once CUDA-Q's libc++ runtime is global, a C++ exception from the GCC-built modules aborts Python. `_native_module("qaoa")` therefore returns a proxy (`_IsolatedModule`) whose calls run in one long-lived worker process, `python/_isolated_worker.py` (about 0.1 s to start, about 0.3 ms per call). Install: [`docs/setup/cuda-q.md`](../setup/cuda-q.md)
 
 `module_1.solve()` raises `RuntimeError` for any platform other than `exact_cpu` (scalar/avx2/cuda SA, `exact_cuda`) rather than returning fake data, since those backends don't exist yet. If `module_1` isn't built at all, `_native_module()` raises a clear `NotImplementedError` pointing at `scripts/build_native.sh` instead of a bare `ImportError`.
 
@@ -21,7 +21,9 @@ Built as a pybind11 extension module from `include/module.hpp` + `src/module_1.c
 
 - `platform` — `"scalar" | "avx2" | "cuda" | "qaoa" | "exact_cpu" | "exact_cuda"`
 - `T0`/`T1` — `None` means a default schedule is used
+- `qaoa_p`, `qaoa_penalty_mult`, `shots`, `qaoa_window`, `qaoa_rounds`, `qaoa_start` — `qaoa` only; `None` means the C++ default (see [`qaoa-cudaq.md`](qaoa-cudaq.md); `qaoa_window` turns on Sub-QUBO decomposition)
 - `trace_steps` — `>0` only for the cross-platform agreement check
+- `record_process` — `False` for every timed run. When `True`, the solve also records what happens inside it, for [`visualization.md`](visualization.md): `scalar` adds `extra["energy_trace"]` (chains × sweeps × [current, best so far], from `sa_scalar_solve_traced()`), and `qaoa` adds `extra["history"]` (⟨H⟩ per circuit evaluation), `extra["grid"]` and `extra["top_samples"]`. `avx2` refuses it (its `SaSettings` layout is fixed by the assembly; the scalar trace makes the same decisions), and exact search ignores it. Recording never changes the answer (checked in `tests/test_scalar_sa.py`, `tests/test_qaoa.py`, `tests/sa_scalar_test.c`).
 
 ## `RunResultsMessage`
 
@@ -33,4 +35,4 @@ Becomes `import module_1` (the pybind11 extension) once built. Kept as a functio
 
 ## `run_module()`
 
-Dispatches one solver run to the right backend. QAOA is the exception: it's plain Python calling CUDA-Q, no native extension involved, so it's wired here directly rather than through `_native_module()`.
+Dispatches one solver run to the right backend. Every platform, `qaoa` included, goes through `_native_module()`; a module without `solve()` yet raises `NotImplementedError`.

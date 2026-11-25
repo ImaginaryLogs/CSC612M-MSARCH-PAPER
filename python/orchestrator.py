@@ -24,6 +24,12 @@ class OrchestratorConfig:
     T0: float | None = None  ##< start temperature; required by the "scalar" and "avx2" platforms
     T1: float | None = None  ##< end temperature; T0 >= T1 > 0
     brute_force_check: bool = False
+    qaoa_p: int | None = None  ##< "qaoa" only; None = module default (see ModuleConfig)
+    qaoa_penalty_mult: float | None = None
+    shots: int | None = None
+    qaoa_window: int | None = None  ##< Sub-QUBO window (qubits per circuit); None = whole instance
+    qaoa_rounds: int | None = None
+    qaoa_start: str | None = None  ##< "greedy" (default) or "random"
     synthetic_n: int | None = None  ##< solve a random instance of this many drugs instead of the real data
 
 
@@ -78,7 +84,13 @@ class Orchestrator:
         for platform in self.config.platforms:
             module_config = ModuleConfig(platform=platform, seed=self.config.seed,
                                           chains=self.config.chains, sweeps=self.config.sweeps,
-                                          T0=self.config.T0, T1=self.config.T1)
+                                          T0=self.config.T0, T1=self.config.T1,
+                                          qaoa_p=self.config.qaoa_p,
+                                          qaoa_penalty_mult=self.config.qaoa_penalty_mult,
+                                          shots=self.config.shots,
+                                          qaoa_window=self.config.qaoa_window,
+                                          qaoa_rounds=self.config.qaoa_rounds,
+                                          qaoa_start=self.config.qaoa_start)
             result = run_module(instance, module_config)
             results.append(result)
         return results

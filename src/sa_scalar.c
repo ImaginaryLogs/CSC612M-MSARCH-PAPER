@@ -464,7 +464,7 @@ static void commit_swap(const Model *m, Chain *c, Proposal p)
 /* ------------------------------------------------------------------------- */
 
 static void run_chain(const Model *m, const SaSettings *s, int chain_id, Chain *c,
-                      Totals *totals, uint8_t *trace)
+                      Totals *totals, uint8_t *trace, float *energy_trace)
 {
     uint64_t step = 0;
     int accepts_since_refresh = 0;
@@ -488,6 +488,12 @@ static void run_chain(const Model *m, const SaSettings *s, int chain_id, Chain *
                     accepts_since_refresh = 0;
                 }
             }
+        }
+        if (energy_trace != NULL) {
+            // visualization only: (current, best so far) energy at the end of this sweep
+            float *row = energy_trace + ((size_t)chain_id * (size_t)s->sweeps + (size_t)sweep) * 2;
+            row[0] = c->energy;
+            row[1] = c->best_energy;
         }
     }
 }
@@ -543,7 +549,7 @@ static SaStatus check_arguments(const SaProblem *p, const SaSettings *s,
 
 /* Runs every chain and keeps the best team. Chain lower number chain wins ties. */
 static SaStatus run_all_chains(Model *m, Chain *c, const SaSettings *s,
-                               SaResult *result, uint8_t *trace)
+                               SaResult *result, uint8_t *trace, float *energy_trace)
 {
     /* Edge cases: With k = 0 or k = n there is only one possible team and nothing to swap. */
     const bool can_swap = m->k > 0 && m->k < m->n;
@@ -564,7 +570,14 @@ static SaStatus run_all_chains(Model *m, Chain *c, const SaSettings *s,
     for (int chain_id = 0; chain_id < s->chains; chain_id++) {
         chain_init(m, s->seed, chain_id, c);
         if (can_swap) {
-            run_chain(m, s, chain_id, c, &totals, trace);
+            run_chain(m, s, chain_id, c, &totals, trace, energy_trace);
+        } else if (energy_trace != NULL) {
+            // nothing to swap: the energy stays at the starting team's for every sweep
+            for (int sweep = 0; sweep < s->sweeps; sweep++) {
+                float *row = energy_trace + ((size_t)chain_id * (size_t)s->sweeps + (size_t)sweep) * 2;
+                row[0] = c->energy;
+                row[1] = c->best_energy;
+            }
         }
         // compare chains by the exact energy of their best team, not the running float value
         const double chain_best = exact_team_energy(m, c->best_team);
@@ -587,6 +600,12 @@ static SaStatus run_all_chains(Model *m, Chain *c, const SaSettings *s,
 SaStatus sa_scalar_solve(const SaProblem *problem, const SaSettings *settings,
                          SaResult *result, uint8_t *trace)
 {
+    return sa_scalar_solve_traced(problem, settings, result, trace, NULL);
+}
+
+SaStatus sa_scalar_solve_traced(const SaProblem *problem, const SaSettings *settings,
+                                SaResult *result, uint8_t *trace, float *energy_trace)
+{
     SaStatus status = check_arguments(problem, settings, result, trace);
     if (status != SA_OK) {
         // memory allocation problem or hyperparameters are not possible
@@ -606,7 +625,7 @@ SaStatus sa_scalar_solve(const SaProblem *problem, const SaSettings *settings,
     }
 
     // begin running all chains
-    status = run_all_chains(&model, &chain, settings, result, trace);
+    status = run_all_chains(&model, &chain, settings, result, trace, energy_trace);
 
     chain_destroy(&chain);
     model_destroy(&model);

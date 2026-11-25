@@ -4,9 +4,17 @@
 """
 from __future__ import annotations
 
+import atexit
+import ctypes
 import importlib
+import importlib.util
+import pickle
+import subprocess
+import sys
+import threading
 import math
 import time
+from pathlib import Path
 from dataclasses import dataclass, field
 
 
@@ -19,6 +27,23 @@ class ModuleConfig:
     T0: float | None = None  ##< start temperature, energy units; required by "scalar" and "avx2", unused by exact search
     T1: float | None = None  ##< end temperature; T0 >= T1 > 0
     trace_steps: int = 0  ##< >0 only for the cross-platform agreement check
+    ## Record what happens inside the solve, for python/visualize.py (off for timed runs):
+    ## "scalar" adds extra["energy_trace"] (chains x sweeps x [current, best so far]);
+    ## "qaoa" adds extra["history"] (<H> per circuit evaluation) and extra["top_samples"].
+    ## "avx2" refuses it; exact search ignores it.
+    record_process: bool = False
+    # "qaoa" only (include/qaoa/solver.hpp QaoaConfig); None = the C++ default.
+    qaoa_p: int | None = None  ##< circuit depth (layers), default 1
+    qaoa_penalty_mult: float | None = None  ##< penalty A as a multiple of the proven bound, > 1; default 1.1
+    shots: int | None = None  ##< final samples, default 8192
+    ## Sub-QUBO decomposition (include/qaoa/decomposition.hpp): qubits per sub-circuit. None or 0
+    ## solves the whole instance in one circuit; m < n keeps the current team plus m - k other
+    ## drugs per round, starting from the greedy team, and never makes the team worse.
+    qaoa_window: int | None = None
+    qaoa_rounds: int | None = None  ##< upper bound on decomposition rounds, default 20
+    ## First team of the decomposition: "greedy" (default) or "random". The greedy team is
+    ## often already optimal on small instances; "random" shows what QAOA itself contributes.
+    qaoa_start: str | None = None
 
 
 @dataclass
@@ -49,24 +74,118 @@ class RunResultsMessage:
 
 ## Which compiled extension implements each platform. Platforms not listed here have
 #  no native module yet (cuda, exact_cuda).
-_NATIVE_MODULES = {"exact_cpu": "module_1", "scalar": "module_2", "avx2": "module_2_avx"}
+_NATIVE_MODULES = {"exact_cpu": "module_1", "scalar": "module_2", "avx2": "module_2_avx",
+                   "qaoa": "module_3_qaoa"}
+
+
+def _preload_cudaq(name: str) -> None:
+    """!
+    @brief Loads a CUDA-Q module's plugin libraries with RTLD_GLOBAL before it is imported.
+    @param name Extension module name; only modules with a "<name>.preload" sidecar are affected.
+
+    Python imports extensions with RTLD_LOCAL, but CUDA-Q finds its platform and simulator
+    plugins by looking up their symbols globally, so without this the import aborts with
+    "Could not load the requested plugin". The sidecar (written by src/qaoa/CMakeLists.txt)
+    lists one library path per line. Only ever called inside the isolated worker process.
+    @see docs/setup/cuda-q.md
+    """
+    sidecar = Path(__file__).with_name(f"{name}.preload")
+    if not sidecar.exists():
+        return
+    for line in sidecar.read_text().splitlines():
+        if line.strip():
+            ctypes.CDLL(line.strip(), mode=ctypes.RTLD_GLOBAL)
+
+
+class _IsolatedModule:
+    """!
+    @brief Proxy for an extension that must not share this process: m.f(...) runs f in a
+           dedicated, long-lived worker process (python/_isolated_worker.py) and returns
+           its (pickled) result. Exceptions raised in the worker are re-raised here.
+
+    CUDA-Q is built against LLVM's libc++, the other modules against GCC's libstdc++, and
+    CUDA-Q's plugins only load when made global (see _preload_cudaq()). Once they are
+    global, a C++ exception thrown by a GCC-built module aborts the interpreter, so
+    module_3_qaoa lives in its own process. The worker is started once and reused, so
+    CUDA initialisation is paid once; solver timings are taken inside C++ and exclude the
+    process hop. The worker is a plain script, not multiprocessing, so it never re-runs
+    the caller's __main__.
+    """
+
+    def __init__(self, name: str):
+        self.__name__ = name
+        self._lock = threading.Lock()
+        worker = Path(__file__).with_name("_isolated_worker.py")
+        self._proc = subprocess.Popen([sys.executable, str(worker), name],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        try:
+            self._attrs = set(self._request(None, (), {}))
+        except BaseException:
+            self.close()
+            raise
+
+    def _request(self, attr, args, kwargs):
+        with self._lock:
+            if self._proc.poll() is not None:
+                raise BrokenWorker(f"{self.__name__} worker exited (code {self._proc.returncode})")
+            try:
+                pickle.dump((attr, args, kwargs), self._proc.stdin)
+                self._proc.stdin.flush()
+                status, value = pickle.load(self._proc.stdout)
+            except (EOFError, BrokenPipeError, pickle.UnpicklingError) as exc:
+                code = self._proc.wait()
+                raise BrokenWorker(f"{self.__name__} worker died (code {code}); "
+                                   "its error output is above") from exc
+        if status == "err":
+            raise value
+        return value
+
+    def __getattr__(self, attr: str):
+        if attr.startswith("_") or attr not in self._attrs:
+            raise AttributeError(f"{self.__name__} has no attribute {attr!r}")
+        return lambda *args, **kwargs: self._request(attr, args, kwargs)
+
+    def close(self) -> None:
+        if self._proc.poll() is None:
+            self._proc.stdin.close()
+            try:
+                self._proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self._proc.kill()
+
+
+class BrokenWorker(RuntimeError):
+    """!@brief The isolated worker process exited or crashed."""
+
+
+## Extensions that run out of process (see _IsolatedModule), and their live proxies.
+_ISOLATED_MODULES = {"module_3_qaoa"}
+_isolated: dict[str, _IsolatedModule] = {}
 
 
 def _native_module(platform: str):
     """!
     @brief Imports the pybind11 extension that implements a platform.
     @param platform Which backend is wanted, e.g. "exact_cpu" or "scalar".
-    @return The native extension module.
+    @return The native extension module (or, for CUDA-Q, a proxy with the same calls).
     @see docs/modules/module-interface.md
     """
     name = _NATIVE_MODULES.get(platform)
     if name is None:
         raise NotImplementedError(f"platform {platform!r} has no native module yet")
     try:
+        if name in _ISOLATED_MODULES:
+            if name not in _isolated:
+                if importlib.util.find_spec(name) is None:
+                    raise ImportError(f"No module named {name!r}")
+                _isolated[name] = _IsolatedModule(name)
+                atexit.register(_isolated[name].close)
+            return _isolated[name]
         return importlib.import_module(name)
-    except ImportError as exc:
+    except (ImportError, BrokenWorker) as exc:
         raise NotImplementedError(
-            f"{name} (the pybind11 extension for {platform!r}) is not built -- run "
+            f"{name} (the pybind11 extension for {platform!r}) is not built or cannot load "
+            f"({exc}) -- run "
             "scripts/build_native.sh, which compiles it and copies it next to "
             "python/main.py"
         ) from exc
@@ -74,7 +193,7 @@ def _native_module(platform: str):
 
 def run_module(instance, config: ModuleConfig) -> RunResultsMessage:
     """!
-    @brief Dispatches one solver run to the right backend (native extension, or CUDA-Q for "qaoa").
+    @brief Dispatches one solver run to the native extension that implements the platform.
     @param instance Problem instance to solve (combo.instance.Instance).
     @param config Which platform to run and with what settings.
     @return The run's result, with timings and provenance filled in.
@@ -82,17 +201,18 @@ def run_module(instance, config: ModuleConfig) -> RunResultsMessage:
     """
     t_start = time.perf_counter()
 
-    if config.platform == "qaoa":
-        from quantum import qaoa  # TODO: python/quantum/qaoa.py, next pass
-        result = qaoa.solve(instance, config)
-    else:
-        native = _native_module(config.platform)
-        result = native.solve(instance, config)
+    native = _native_module(config.platform)
+    if not hasattr(native, "solve"):  # module_3_qaoa is only a CUDA-Q load test so far
+        raise NotImplementedError(f"{native.__name__} has no solve() yet")
+    result = native.solve(instance, config)
 
     t_total = time.perf_counter() - t_start
     extra = {"t_total": t_total}
+    extra.update(result.get("extra", {}))  # backend diagnostics, e.g. QAOA's valid_share
     if "trace" in result:  # only when config.trace_steps > 0; nested lists keep it JSON-safe
         extra["trace"] = result["trace"].tolist()
+    if "energy_trace" in result:  # only when config.record_process (platform "scalar")
+        extra["energy_trace"] = result["energy_trace"].tolist()
     return RunResultsMessage(
         instance_id=instance.id,
         platform=config.platform,

@@ -19,13 +19,15 @@ Built for the CSC612M Computer Architecture integrating project (1st Term, SY 20
 - [`docs/overview.md`](docs/overview.md) — what the pipeline does, stage by stage, and where each platform stands today
 - [`docs/architecture.md`](docs/architecture.md) — file layout and where each piece of logic lives
 - [`docs/modules/`](docs/modules) — one doc per `python/` module, plus [`sa-avx2.md`](docs/modules/sa-avx2.md) for the AVX2 assembly backend and its speedups
+- [`docs/setup/cuda-q.md`](docs/setup/cuda-q.md) — installing CUDA-Q / `nvq++` (Arch Linux, Windows via WSL 2) for the `qaoa` platform
+- API reference: run `doxygen` in the repository root (config in [`Doxyfile`](Doxyfile)) and open `docs/doxygen/html/index.html`. It covers the C/C++ headers and sources and the Python modules
 - [`docs/TODO.md`](docs/TODO.md) — the build-out plan and schedule (C++ + AVX2 first, CUDA + CUDA-Q after Milestone 2)
 
 ## Running it
 
 ```sh
 uv sync                     # Python deps
-scripts/build_native.sh     # compiles the native solver extension(s)
+scripts/build_native.sh     # compiles the native solver extension(s); needs nvq++ unless --skip-cudaq
 uv run python/main.py --platforms exact_cpu --k 2 --brute-force-check
 ```
 

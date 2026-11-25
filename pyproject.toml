@@ -16,6 +16,18 @@ dev = [
     "jupyter>=1.0",
     "pybind11>=3.1.0",
 ]
+# Figures and the dashboard (python/visualize.py, python/visualize_html.py). fonttools is
+# capped because 4.69.0 shipped only cp311 wheels.
+viz = [
+    "fonttools>=4.50,<4.69",
+    "matplotlib>=3.8",
+    "plotly>=5.20",
+    "scipy>=1.11",
+]
+
+[tool.uv]
+# `uv sync` / `uv run` install these by default (scripts/build_native.sh syncs --group dev).
+default-groups = ["dev", "viz"]
 
 # No [build-system] yet: the Python side (python/) is run directly with
 # `uv run python/main.py`, not installed as a package. The native side

@@ -1,13 +1,16 @@
-// module_2_avx: the AVX2 simulated-annealing backend, exposed to Python as the
-// `module_2_avx` pybind11 extension (platform "avx2"). This file is only an adapter:
-// src/sa_binding.hpp unpacks the Python Instance and ModuleConfig, calls the C driver in
-// src/sa_avx2.c (whose hot loop is the NASM kernel in src/asm/sa_avx2.asm), and packs
-// the answer into the dict that module_interface.run_module() expects.
-//
-// For the same seed it makes exactly the decisions module_2 ("scalar") makes, so the
-// two can be compared step for step with ModuleConfig.trace_steps.
-// @see docs/modules/sa-avx2.md
-
+/**
+ * @file module_2_avx.cpp
+ * @brief module_2_avx: the AVX2 simulated-annealing backend (platform "avx2"), exposed to
+ *        Python as a pybind11 extension.
+ *
+ * Only an adapter: sa_binding::solve() unpacks the Python Instance and ModuleConfig, calls
+ * the C driver in src/sa_avx2.c (whose hot loop is the NASM kernel in
+ * src/asm/sa_avx2.asm), and packs the answer into the dict module_interface.run_module()
+ * expects. For the same seed it makes exactly the decisions module_2 ("scalar") makes, so
+ * the two can be compared step by step with ModuleConfig.trace_steps. It has no energy
+ * trace, so it refuses ModuleConfig.record_process.
+ * @see docs/modules/sa-avx2.md
+ */
 #include "sa_avx2.h"
 #include "sa_binding.hpp"
 

@@ -149,3 +149,21 @@ def test_whole_set_and_empty_set_are_handled() -> None:
     nobody = run_module(_random_instance(n=5, k=0, seed=2), _config())
     assert nobody.best == []
     assert nobody.e_solver == 0.0
+
+
+def test_record_process_energy_trace() -> None:
+    """ModuleConfig.record_process: per-sweep (current, best so far) energies, for
+    python/visualize.py. Recording does not change the answer."""
+    inst = _random_instance(12, 4, seed=5)
+    plain = run_module(inst, _config(chains=3, sweeps=60))
+    rec = run_module(inst, _config(chains=3, sweeps=60, record_process=True))
+    assert rec.best == plain.best and rec.e_solver == plain.e_solver
+    assert rec.accepts == plain.accepts
+    assert "energy_trace" not in plain.extra
+
+    trace = np.array(rec.extra["energy_trace"])
+    assert trace.shape == (3, 60, 2)
+    best_so_far = trace[:, :, 1]
+    assert np.all(np.diff(best_so_far, axis=1) <= 0)
+    assert np.all(best_so_far <= trace[:, :, 0] + 1e-5)
+    assert abs(best_so_far[:, -1].min() - rec.e_solver) < 1e-4

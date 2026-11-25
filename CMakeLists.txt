@@ -97,6 +97,7 @@ if(AD_BUILD_AVX2)
     endif()
     target_compile_definitions(sa_scalar_autovec PRIVATE
       sa_scalar_solve=sa_scalar_autovec_solve
+      sa_scalar_solve_traced=sa_scalar_autovec_solve_traced
       sa_philox4x32_10=sa_scalar_autovec_philox
       sa_status_message=sa_scalar_autovec_status_message)
     target_sources(sa_bench PRIVATE $<TARGET_OBJECTS:sa_scalar_autovec>)
@@ -129,7 +130,8 @@ if(AD_BUILD_PYTHON)
   target_include_directories(module_1 PRIVATE include)
 
   # module_2: the scalar SA backend (src/module_2.cpp adapting src/sa_scalar.c).
-  # cuda lands as its own pybind11_add_module() call here later.
+  # module_3_qaoa (platform "qaoa") is not built here: it needs nvq++, so it is its own
+  # CMake project, src/qaoa/CMakeLists.txt (scripts/build_native.sh builds both).
   pybind11_add_module(module_2 src/module_2.cpp)
   target_link_libraries(module_2 PRIVATE sa_scalar)
   set(ad_python_modules module_1 module_2)

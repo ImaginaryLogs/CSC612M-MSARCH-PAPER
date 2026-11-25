@@ -1,6 +1,9 @@
 /build/
+/build-cudaq/
 python/*.so
 python/*.pyd
 .vs/
 out/
 __pycache__/
+python/*.preload
+/docs/doxygen/

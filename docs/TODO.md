@@ -36,7 +36,7 @@ The **should-have**/**optional** tier, built only once Phase 1's reference exist
 
 - [ ] **Target: Nov 15** — CUDA exact-search kernel, cross-checked against `exact_cpu`
 - [ ] **Target: Nov 22** — CUDA SA v1 (one thread per chain), checked against scalar/AVX2 in deterministic mode
-- [ ] **Target: Nov 22** — install CUDA-Q; standard QAOA (penalty-encoded `k`-exactly constraint) on `n <= 16`, checked against the exact-search answer
+- [x] **Target: Nov 22** — install CUDA-Q; standard QAOA (penalty-encoded `k`-exactly constraint) on `n <= 16`, checked against the exact-search answer
 - [ ] **Target: Nov 29** — CUDA SA v2 (warp per chain) + Nsight profiling
 - [ ] **Target: Nov 29** — QAOA for `n` up to 24; study the effect of `lambda` on the chosen combination
 - [ ] **Target: Nov 29** — large-instance (hundreds–thousands of drugs) speed tests across scalar/AVX2/CUDA

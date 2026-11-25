@@ -28,6 +28,18 @@ def parse_args() -> argparse.Namespace:
                          help="start temperature in energy units (required for scalar and avx2 SA)")
     parser.add_argument("--t1", type=float, default=None,
                          help="end temperature in energy units (required for scalar and avx2 SA)")
+    parser.add_argument("--qaoa-p", type=int, default=None, metavar="P",
+                         help="QAOA circuit depth (layers); default 1")
+    parser.add_argument("--penalty-mult", type=float, default=None,
+                         help="QAOA penalty A as a multiple of the proven safe bound (> 1); default 1.1")
+    parser.add_argument("--shots", type=int, default=None, help="QAOA final samples; default 8192")
+    parser.add_argument("--qaoa-window", type=int, default=None, metavar="M",
+                        help="QAOA Sub-QUBO decomposition: M qubits per circuit (the current team "
+                             "plus M-k other drugs per round); default: the whole instance at once")
+    parser.add_argument("--qaoa-rounds", type=int, default=None, metavar="R",
+                        help="upper bound on decomposition rounds; default 20")
+    parser.add_argument("--qaoa-start", choices=["greedy", "random"], default=None,
+                        help="first team of the decomposition; default greedy")
     parser.add_argument("--brute-force-check", action="store_true",
                          help="also compute the exact optimum for comparison (slow for large n)")
     parser.add_argument("--synthetic", type=int, default=None, metavar="N",
@@ -45,6 +57,9 @@ def main() -> None:
         platforms=args.platforms, k=args.k, lam=args.lam, seed=args.seed,
         chains=args.chains, sweeps=args.sweeps, T0=args.t0, T1=args.t1,
         brute_force_check=args.brute_force_check, synthetic_n=args.synthetic,
+        qaoa_p=args.qaoa_p, qaoa_penalty_mult=args.penalty_mult, shots=args.shots,
+        qaoa_window=args.qaoa_window, qaoa_rounds=args.qaoa_rounds,
+        qaoa_start=args.qaoa_start,
     )
     orchestrator = Orchestrator(config)
     results = orchestrator.run()

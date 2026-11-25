@@ -56,6 +56,13 @@ typedef enum {
 SaStatus sa_scalar_solve(const SaProblem *problem, const SaSettings *settings,
                          SaResult *result, uint8_t *trace);
 
+/* sa_scalar_solve, also recording each chain's energy for visualization. energy_trace
+   is NULL or holds chains * sweeps * 2 floats: for chain c and sweep s, element
+   (c * sweeps + s) * 2 is the current team's energy at the end of that sweep and the
+   next one is the best energy that chain has seen so far. Same decisions and result as
+   sa_scalar_solve; the extra work is two stores per sweep. */
+SaStatus sa_scalar_solve_traced(const SaProblem *problem, const SaSettings *settings,
+                                SaResult *result, uint8_t *trace, float *energy_trace);
 const char *sa_status_message(SaStatus status);
 
 // Exposed so tests can check the Philox random values against published values, and so

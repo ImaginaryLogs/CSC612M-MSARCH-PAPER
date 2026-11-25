@@ -1,60 +1,85 @@
 #pragma once
-// The interface every native backend (exact_cpu, scalar, avx2, cuda, ...) implements.
-// Mirrors python/module_interface.py's ModuleConfig/RunResultsMessage so the pybind11
-// binding layer in each src/module_*.cpp has a thin, mechanical job: unpack the Python
-// objects into these structs, call a solve_*() below, pack the Result back into a dict.
-// @see docs/modules/module-interface.md
+/**
+ * @file module.hpp
+ * @brief The interface the native backends implement (exact_cpu so far).
+ *
+ * Mirrors python/module_interface.py's ModuleConfig and RunResultsMessage, so the pybind11
+ * binding in each src/module_*.cpp has a thin, mechanical job: unpack the Python objects
+ * into these structs, call a solve_*() below, and pack the Result back into a dict.
+ *
+ * @see docs/modules/module-interface.md
+ */
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
+/// @brief Types and solvers shared by the native backends.
 namespace combo {
 
-// One problem instance: n drugs, choose k, reward w, pairwise overlap penalty P.
-// Mirrors data_collectors.Instance.
+/**
+ * @brief One problem instance: n drugs, choose k, reward w, pairwise overlap penalty P.
+ * Mirrors data_collectors.Instance.
+ */
 struct Instance {
-    std::string id;
-    int n = 0;
-    int k = 0;
-    double lam = 0.0;
-    std::vector<float> w;  // size n
-    std::vector<float> P;  // size n*n, row-major, symmetric, zero diagonal
+    std::string id;        ///< instance id, e.g. "ad_combo_n21_k3_seed1234"
+    int n = 0;             ///< number of drugs
+    int k = 0;             ///< drugs to choose
+    double lam = 0.0;      ///< weight of the overlap penalty
+    std::vector<float> w;  ///< rewards, size n
+    std::vector<float> P;  ///< penalties, size n*n, row-major, symmetric, zero diagonal
 };
 
-// Mirrors module_interface.ModuleConfig. T0/T1 < 0 means "use default schedule"
-// (ModuleConfig's None), since every backend here only ever needs non-negative
-// temperatures.
+/**
+ * @brief Mirrors module_interface.ModuleConfig.
+ *
+ * T0/T1 < 0 means "use the default schedule" (ModuleConfig's None), since every backend
+ * here only ever needs non-negative temperatures.
+ */
 struct Config {
-    std::string platform;
-    uint64_t seed = 0;
-    int chains = 1;
-    int sweeps = 1000;
-    double T0 = -1.0;
-    double T1 = -1.0;
-    int trace_steps = 0;
+    std::string platform;  ///< "exact_cpu", "scalar", "avx2", ...
+    uint64_t seed = 0;     ///< random seed
+    int chains = 1;        ///< independent SA chains
+    int sweeps = 1000;     ///< SA sweeps per chain
+    double T0 = -1.0;      ///< start temperature, < 0 = default
+    double T1 = -1.0;      ///< end temperature, < 0 = default
+    int trace_steps = 0;   ///< decisions to record per chain (agreement check only)
 };
 
-// Mirrors the solver-facing fields of RunResultsMessage (instance_id/platform/seed/
-// chains/sweeps are added back in by the Python side, which already has them).
+/**
+ * @brief Mirrors the solver-facing fields of RunResultsMessage.
+ * instance_id, platform, seed, chains and sweeps are added back by the Python side,
+ * which already has them.
+ */
 struct Result {
-    std::vector<int> best;
-    double e_solver = 0.0;
-    int ties = 0;
-    double t_kernel = 0.0;
-    double t_h2d = 0.0;
-    double t_d2h = 0.0;
-    long long proposals = 0;
-    long long accepts = 0;
+    std::vector<int> best;    ///< the best team found, drug indices
+    double e_solver = 0.0;    ///< its energy
+    int ties = 0;             ///< other teams with the same energy (exact search only)
+    double t_kernel = 0.0;    ///< seconds in the solver
+    double t_h2d = 0.0;       ///< seconds copying to a device (0 on the CPU)
+    double t_d2h = 0.0;       ///< seconds copying back (0 on the CPU)
+    long long proposals = 0;  ///< teams scored (exact) or swaps proposed (SA)
+    long long accepts = 0;    ///< swaps accepted (SA only)
 };
 
-// E(selection) = -sum(w_i) + lambda * sum_{i<j in selection} P_ij.
-// Must stay numerically identical to validation.judge() -- it is what every backend
-// here is scored against.
+/**
+ * @brief E(selection) = -sum(w_i) + lambda * sum_{i<j in selection} P_ij.
+ * Must stay numerically identical to validation.judge(): it is what every backend here
+ * is scored against.
+ * @param inst The instance.
+ * @param selection Drug indices of the team.
+ * @return The team's energy (lower is better).
+ */
 double energy(const Instance& inst, const std::vector<int>& selection);
 
-// The exact_cpu backend: tries every k-combination of [0, n), keeps the best.
-// O(C(n,k) * k^2). Throws std::invalid_argument if n < k (infeasible instance).
+/**
+ * @brief The exact_cpu backend: tries every k-combination of [0, n) and keeps the best.
+ * O(C(n,k) * k^2). Combinations are visited in itertools.combinations order, and the
+ * first of several equal-energy teams wins.
+ * @param inst The instance.
+ * @return The best team, its energy, the tie count and the timing.
+ * @throws std::invalid_argument if n < k (no k-combination exists).
+ */
 Result solve_exact(const Instance& inst);
 
 }  // namespace combo

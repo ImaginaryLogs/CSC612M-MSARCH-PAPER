@@ -239,6 +239,52 @@ static void test_determinism_and_trace(void)
     free(trace_c);
 }
 
+/* sa_scalar_solve_traced makes the same decisions as sa_scalar_solve, and its energy
+   trace ends at the chain's best energy (the visualization in python/visualize.py). */
+static void test_energy_trace(void)
+{
+    printf("energy trace\n");
+    enum { N = 12, K = 4, CHAINS = 3, SWEEPS = 40 };
+    float w[N];
+    float P[N * N];
+    random_instance(N, w, P);
+    const SaProblem problem = {N, K, 1.0, w, P};
+
+    SaSettings settings = default_settings();
+    settings.chains = CHAINS;
+    settings.sweeps = SWEEPS;
+
+    int best_plain[K], best_traced[K];
+    SaResult plain = {best_plain, 0, 0, 0};
+    SaResult traced = {best_traced, 0, 0, 0};
+    float *energy = malloc((size_t)CHAINS * SWEEPS * 2 * sizeof *energy);
+
+    CHECK(sa_scalar_solve(&problem, &settings, &plain, NULL) == SA_OK, "plain solve failed");
+    CHECK(sa_scalar_solve_traced(&problem, &settings, &traced, NULL, energy) == SA_OK,
+          "traced solve failed");
+    CHECK(memcmp(best_plain, best_traced, sizeof best_plain) == 0, "tracing changed the team");
+    CHECK(plain.e_best == traced.e_best, "tracing changed the energy");
+    CHECK(plain.accepts == traced.accepts, "tracing changed the accept count");
+
+    double lowest = 1e300;
+    for (int c = 0; c < CHAINS; c++) {
+        float previous_best = 1e30f;
+        for (int s = 0; s < SWEEPS; s++) {
+            const float *row = energy + ((size_t)c * SWEEPS + (size_t)s) * 2;
+            CHECK(row[1] <= row[0] + 1e-5f, "chain %d sweep %d: best %g above current %g",
+                  c, s, row[1], row[0]);
+            CHECK(row[1] <= previous_best, "chain %d sweep %d: best so far went up", c, s);
+            previous_best = row[1];
+        }
+        if (previous_best < lowest) {
+            lowest = previous_best;
+        }
+    }
+    CHECK(fabs(lowest - traced.e_best) < 1e-4, "trace ends at %g, e_best is %g", lowest,
+          traced.e_best);
+    free(energy);
+}
+
 /* A long run: hundreds of thousands of accepted swaps, so g and E are refreshed many
    times. Built with -DSA_CHECK_G, every refresh first compares the running float values
    with a fresh rebuild and aborts if they have drifted. The reported energy is exact by
@@ -383,6 +429,7 @@ int main(void)
     test_toy_example();
     test_matches_brute_force();
     test_determinism_and_trace();
+    test_energy_trace();
     test_long_run_consistency();
     test_temperature_controls_acceptance();
     test_edge_cases();
