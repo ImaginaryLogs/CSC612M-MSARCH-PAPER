@@ -174,3 +174,50 @@ def test_real_scalar_and_avx2_runs(tmp_path: Path) -> None:
     assert bool(avx2["same_best"]) is True
     assert avx2["speedup"] > 0
     assert 0 < avx2["accept_rate"] < 1
+
+
+# ---- time_to_answer() ----------------------------------------------------------------------
+
+def _tta_runs(energies: list[float], *, platform: str = "scalar", sweeps: int = 100,
+              t: float = 0.01) -> list[RunResultsMessage]:
+    out = []
+    for seed, e in enumerate(energies, 1):
+        r = _run(platform, t, seed=seed, sweeps=sweeps)
+        r.e_solver = e
+        out.append(r)
+    return out
+
+
+def _exact(e: float = -2.0) -> RunResultsMessage:
+    r = _run("exact_cpu", 1e-3, chains=1, sweeps=0, seed=0)
+    r.e_solver = e
+    return r
+
+
+def test_time_to_answer_follows_the_paper_formula() -> None:
+    """!
+    @brief p_succ = 0.5 needs ceil(ln 0.01 / ln 0.5) = 7 runs; p_succ = 1 needs one.
+    """
+    runs = [_exact()] + _tta_runs([-2.0, -1.0] * 5, sweeps=10, t=0.01) + _tta_runs([-2.0] * 4, sweeps=100, t=0.05)
+    df = pd.DataFrame([r.__dict__ for r in runs])
+    every = ba.time_to_answer(df, best_only=False)
+    assert list(every.columns) == ba.TTA_COLUMNS
+    short = every[every["sweeps"] == 10].iloc[0]
+    assert short["p_succ"] == 0.5 and short["repeats"] == math.ceil(math.log(0.01) / math.log(0.5)) == 7
+    assert short["t_answer"] == pytest.approx(0.07)
+    long = every[every["sweeps"] == 100].iloc[0]
+    assert long["repeats"] == 1 and long["t_answer"] == pytest.approx(0.05)
+    best = ba.time_to_answer(df)
+    assert len(best) == 1 and best.iloc[0]["sweeps"] == 100  # 0.05 s beats 0.07 s
+
+
+def test_time_to_answer_never_succeeding_is_infinite_and_needs_an_optimum() -> None:
+    df = pd.DataFrame([r.__dict__ for r in [_exact()] + _tta_runs([-1.0] * 3)])
+    row = ba.time_to_answer(df).iloc[0]
+    assert row["p_succ"] == 0 and math.isinf(row["t_answer"])
+    no_opt = pd.DataFrame([r.__dict__ for r in _tta_runs([-1.0] * 3)])
+    assert ba.time_to_answer(no_opt).empty  # no exact run and no recorded e_optimal
+    recorded = _tta_runs([-1.0, -2.0])
+    for r in recorded:
+        r.extra["e_optimal"] = -2.0
+    assert ba.time_to_answer(pd.DataFrame([r.__dict__ for r in recorded])).iloc[0]["p_succ"] == 0.5

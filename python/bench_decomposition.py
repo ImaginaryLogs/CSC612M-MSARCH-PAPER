@@ -26,7 +26,7 @@ import pandas as pd
 
 import viz_data as vd
 from data_collectors import Instance, synthetic_instance
-from module_interface import ModuleConfig, run_module
+from module_interface import ModuleConfig, recycle_isolated_workers, run_module
 
 RUNS_PATH = vd.REPO_ROOT / "data" / "qaoa_decomp_runs.jsonl"
 REPORT_PATH = vd.REPO_ROOT / "data" / "qaoa_decomposition_report.md"
@@ -35,6 +35,8 @@ FIG_DIR = vd.REPO_ROOT / "docs" / "figures"
 TOL = 1e-6
 ## SA settings of the baseline (the 4 x 1000 runs in data/real_runs.jsonl).
 SA = dict(chains=4, sweeps=1000, T0=vd.DEFAULT_T0, T1=vd.DEFAULT_T1)
+## The CUDA-Q worker leaks memory per circuit; restart it once it passes this (GiB).
+WORKER_MAX_GB = 2.0
 
 
 # ---- the grid ----------------------------------------------------------------------------
@@ -94,7 +96,7 @@ def run_job(inst: Instance, job: dict):
                                          qaoa_start=job["start"]))
 
 
-def run(quick: bool, path: Path = RUNS_PATH) -> None:
+def run(quick: bool, path: Path = RUNS_PATH, worker_max_gb: float = WORKER_MAX_GB) -> None:
     """!
     @brief Runs every job not yet in `path`, appending each result as it finishes.
     """
@@ -116,6 +118,8 @@ def run(quick: bool, path: Path = RUNS_PATH) -> None:
         print(f"[{i}/{len(todo)}] {inst.id} {job['method']} w={job.get('window')} {job.get('start')} "
               f"seed={job['seed']}: E={r.e_solver:.4f} t={r.t_kernel:.2f}s "
               f"(elapsed {time.perf_counter() - start:.0f}s)", flush=True)
+        for name in recycle_isolated_workers(int(worker_max_gb * 2**30)):
+            print(f"  restarted the {name} worker (over {worker_max_gb:g} GiB)", flush=True)
 
 
 # ---- analysis ----------------------------------------------------------------------------
@@ -335,9 +339,11 @@ def main(argv=None) -> int:
     p.add_argument("--report", action="store_true", help="only build the report and figures from saved runs")
     p.add_argument("--quick", action="store_true", help="a small grid (smoke test)")
     p.add_argument("--runs", type=Path, default=RUNS_PATH)
+    p.add_argument("--worker-max-gb", type=float, default=WORKER_MAX_GB,
+                   help="restart the CUDA-Q worker once its memory passes this (it leaks per circuit)")
     args = p.parse_args(argv)
     if not args.report:
-        run(args.quick, args.runs)
+        run(args.quick, args.runs, args.worker_max_gb)
     df = load(args.runs)
     print(report(df, runs_path=args.runs))
     import visualize as mv

@@ -73,9 +73,9 @@ class RunResultsMessage:
 
 
 ## Which compiled extension implements each platform. Platforms not listed here have
-#  no native module yet (cuda, exact_cuda).
+#  no native module yet (cuda).
 _NATIVE_MODULES = {"exact_cpu": "module_1", "scalar": "module_2", "avx2": "module_2_avx",
-                   "qaoa": "module_3_qaoa"}
+                   "qaoa": "module_3_qaoa", "exact_cuda": "module_4_cuda"}
 
 
 def _preload_cudaq(name: str) -> None:
@@ -145,6 +145,17 @@ class _IsolatedModule:
             raise AttributeError(f"{self.__name__} has no attribute {attr!r}")
         return lambda *args, **kwargs: self._request(attr, args, kwargs)
 
+    def rss_bytes(self) -> int:
+        """!@brief The worker's resident memory in bytes (0 if it has exited)."""
+        try:
+            with open(f"/proc/{self._proc.pid}/status") as f:
+                for line in f:
+                    if line.startswith("VmRSS:"):
+                        return int(line.split()[1]) * 1024
+        except OSError:
+            pass
+        return 0
+
     def close(self) -> None:
         if self._proc.poll() is None:
             self._proc.stdin.close()
@@ -161,6 +172,26 @@ class BrokenWorker(RuntimeError):
 ## Extensions that run out of process (see _IsolatedModule), and their live proxies.
 _ISOLATED_MODULES = {"module_3_qaoa"}
 _isolated: dict[str, _IsolatedModule] = {}
+
+
+def recycle_isolated_workers(max_rss_bytes: int) -> list[str]:
+    """!
+    @brief Closes every isolated worker whose resident memory exceeds max_rss_bytes; the
+           next call to its module starts a fresh one.
+
+    CUDA-Q's runtime keeps memory from each circuit evaluation (about 60 MB per decomposed
+    n = 16 solve), so a long-lived module_3_qaoa worker grows until the OOM killer takes
+    it. Long benchmarks call this between runs. Results do not depend on which process
+    ran them: every run is seeded.
+    @return Names of the modules whose workers were closed.
+    """
+    closed = []
+    for name, proxy in list(_isolated.items()):
+        if proxy.rss_bytes() > max_rss_bytes:
+            proxy.close()
+            del _isolated[name]
+            closed.append(name)
+    return closed
 
 
 def _native_module(platform: str):

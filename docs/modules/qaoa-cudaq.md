@@ -53,6 +53,10 @@ This lifts the 26-qubit limit: a 27-drug instance runs as 8-qubit circuits (test
 
 Another window choice is a new `Decomposer`. A smarter acceptance rule is a new `Merger`.
 
+**λ study.** `python/qaoa_lambda_study.py` runs exact search, one full circuit (3 seeds) and decomposed QAOA (m = 10, random start, 3 seeds) on both real datasets for k ∈ {2, 3} and λ ∈ {0.5, 1, 2, 3, 5}. It shows how λ changes the exact team, and how often QAOA picks it. Runs go to `data/qaoa_lambda_runs.jsonl` (resumable), the summary to [`data/qaoa_lambda_report.md`](../../data/qaoa_lambda_report.md) and the figure to `docs/figures/53_qaoa_lambda.*`.
+
+**Memory.** CUDA-Q keeps memory from every circuit evaluation, about 60–90 MB per decomposed n = 16 solve, so the worker process grows without bound. Both studies call `module_interface.recycle_isolated_workers()` after each run, restarting the worker past 2 GiB (`--worker-max-gb`). For extra safety, run long studies under a memory cap, e.g. `systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=0 uv run python/bench_decomposition.py`.
+
 ## Configuration
 
 `ModuleConfig` fields: `qaoa_p` (default 1), `qaoa_penalty_mult` (default 1.1, must be > 1), `shots` (default 8192), `seed`, and for decomposition `qaoa_window` (default: none, one circuit), `qaoa_rounds` (default 20) and `qaoa_start` (`"greedy"` or `"random"`). On the CLI they are `--qaoa-p`, `--penalty-mult`, `--shots`, `--qaoa-window`, `--qaoa-rounds` and `--qaoa-start`. `max_qubits` is 26: 2²⁶ fp32 amplitudes take 512 MiB, which fits the 4 GB RTX 3050 Ti. A larger circuit is refused with a pointer to `qaoa_window`.

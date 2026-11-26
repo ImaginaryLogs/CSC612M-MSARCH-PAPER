@@ -35,8 +35,8 @@ data_collectors.py  ->  Instance  ->  module_interface.py (per platform)  ->  va
 | `scalar` | Simulated annealing (swap moves), plain scalar C — the reference the SIMD/GPU versions must match decision-for-decision | **Built**, float mode (`src/sa_scalar.c` + `src/module_2.cpp`); integer deterministic mode still open — see `docs/TODO.md` |
 | `avx2` | The same SA, hot loop in NASM assembly (`ymm` registers): g update, 8-lane Philox, 8-wide speculative accept test | **Built** (`src/asm/sa_avx2.asm` + `src/sa_avx2.c` + `src/module_2_avx.cpp`); same decisions as `scalar`, 2.2–3.7× faster — see [`modules/sa-avx2.md`](modules/sa-avx2.md) |
 | `cuda` | SA with many independent chains, one thread per chain (v1), then one warp per chain (v2) | Planned after Milestone 2 |
-| `qaoa` | Standard QAOA on CUDA-Q's GPU state-vector simulator, penalty-encoded `k`-exactly constraint | Planned after Milestone 2 |
-| `exact_cuda` | GPU exact search, cross-checked against `exact_cpu` | Planned after Milestone 2 |
+| `qaoa` | Standard QAOA on CUDA-Q's GPU state-vector simulator, penalty-encoded `k`-exactly constraint; Sub-QUBO decomposition (`qaoa_window`) past 26 qubits | **Built** (`src/module_3_qaoa.cpp`, `src/qaoa/`) — see [`modules/qaoa-cudaq.md`](modules/qaoa-cudaq.md) |
+| `exact_cuda` | GPU exact search, cross-checked against `exact_cpu` | **Built** (`src/exact_cuda.cu` + `src/module_4_cuda.cpp`); same team, energy and tie count as `exact_cpu`, bit for bit — see [`modules/exact-cuda.md`](modules/exact-cuda.md) |
 
 `exact_cpu` exists specifically to make the rest of this list checkable: once `scalar`/`avx2`/`cuda` exist, `OrchestratorConfig.brute_force_check=True` runs the same instance through the oracle and flags any heuristic answer that isn't actually optimal.
 

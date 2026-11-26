@@ -1,14 +1,6 @@
 {
   "sources": [
     {
-      "name": "clinicaltrials_ad_interventions",
-      "path": "data/raw/clinicaltrials_ad_interventions.json",
-      "url": "https://clinicaltrials.gov/api/v2/studies",
-      "sha256": "3cb41a09f64844ff2a50da1942e193709e1147aaac0415170543d649c46885dc",
-      "fetched_at": "2026-10-29T08:22:24Z",
-      "license_note": "ClinicalTrials.gov, US government work, public domain."
-    },
-    {
       "name": "dgidb_donepezil",
       "path": "data\\raw\\dgidb_donepezil.json",
       "url": "https://dgidb.org/api/graphql",
@@ -63,6 +55,14 @@
       "sha256": "71381e1fadc199a5b75a5048c0faea057c7504d0b9539be939db365516d67a78",
       "fetched_at": "2026-11-09T13:00:52Z",
       "license_note": "STRING, CC BY 4.0. Subnetwork around the requested genes -- see docs/modules/data-collectors.md."
+    },
+    {
+      "name": "clinicaltrials_ad_interventions",
+      "path": "data/raw/clinicaltrials_ad_interventions.json",
+      "url": "https://clinicaltrials.gov/api/v2/studies",
+      "sha256": "3cb41a09f64844ff2a50da1942e193709e1147aaac0415170543d649c46885dc",
+      "fetched_at": "2026-11-25T18:12:28Z",
+      "license_note": "ClinicalTrials.gov, US government work, public domain."
     }
   ]
 }

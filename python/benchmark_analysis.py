@@ -113,11 +113,68 @@ def speedup_table(df: pd.DataFrame, baseline: str = "scalar") -> pd.DataFrame:
     return table[SPEEDUP_COLUMNS].reset_index(drop=True)
 
 
-def time_to_answer(df: pd.DataFrame) -> pd.DataFrame:
+## What time_to_answer() returns, in this order.
+TTA_COLUMNS = ["instance_id", "n", "k", "platform", "chains", "sweeps", "runs", "successes",
+               "p_succ", "t_run", "repeats", "t_answer"]
+
+
+def _optimum(runs: pd.DataFrame) -> pd.Series:
     """!
-    @brief TODO: for SA runs, time until a chain first reaches the known-best energy.
+    @brief The known-best energy per instance: the lowest exact-search energy, or else the
+           e_optimal a run recorded in extra (validation.Validator(brute_force=True)).
+    """
+    exact = runs[runs["platform"].astype(str).str.startswith("exact")]
+    opt = exact.groupby("instance_id")["e_solver"].min()
+    if "extra" in runs:
+        recorded = runs["extra"].map(lambda e: e.get("e_optimal") if isinstance(e, dict) else None)
+        recorded = pd.to_numeric(recorded, errors="coerce").groupby(runs["instance_id"]).min()
+        opt = opt.combine_first(recorded)
+    return opt.dropna()
+
+
+def time_to_answer(df: pd.DataFrame, target: float = 0.99, tol: float = 1e-6,
+                   best_only: bool = True) -> pd.DataFrame:
+    """!
+    @brief Time to answer of the annealing runs (evaluation.tex, "Speed"): the time to be
+           `target` sure of reaching the known-best energy,
+           t_run * ceil(ln(1 - target) / ln(1 - p_succ)).
+    A run succeeds when its best energy is within tol of the instance's optimum (see
+    _optimum()); p_succ is the share of runs (seeds) of one setting that succeed, and t_run
+    their median t_kernel. p_succ = 1 needs one run; p_succ = 0 gives repeats = t_answer =
+    inf. Exact-search runs only supply the optimum. Instances with no known optimum are left out.
     @param df Run records, as returned by load_runs().
-    @return One time-to-answer row per (n, k, platform).
+    @param target Required probability of having seen the optimum at least once.
+    @param tol Energy tolerance for a success.
+    @param best_only Keep, per (instance, platform), only the (chains, sweeps) setting with the
+           lowest t_answer -- each platform at its own best setting, as evaluation.tex compares
+           them. False returns every setting.
+    @return Columns TTA_COLUMNS, sorted by n, k, instance, platform, chains, sweeps.
     @see docs/modules/benchmark-analysis.md
     """
-    raise NotImplementedError("TODO")
+    if not 0 < target < 1:
+        raise ValueError("target must be in (0, 1)")
+    if df.empty or "e_solver" not in df:
+        return pd.DataFrame(columns=TTA_COLUMNS)
+    runs = _with_problem_size(df)
+    opt = _optimum(runs)
+    runs = runs[~runs["platform"].astype(str).str.startswith("exact")
+                & runs["instance_id"].isin(opt.index)
+                & (pd.to_numeric(runs["t_kernel"], errors="coerce") > 0)]
+    if runs.empty:
+        return pd.DataFrame(columns=TTA_COLUMNS)
+    runs = runs.assign(success=(runs["e_solver"] - runs["instance_id"].map(opt)) <= tol)
+
+    keys = ["instance_id", "n", "k", "platform", "chains", "sweeps"]
+    table = runs.groupby(keys, as_index=False).agg(runs=("success", "size"),
+                                                   successes=("success", "sum"),
+                                                   t_run=("t_kernel", "median"))
+    table["p_succ"] = table["successes"] / table["runs"]
+    with np.errstate(divide="ignore"):
+        repeats = np.ceil(np.log1p(-target) / np.log1p(-table["p_succ"].clip(upper=1.0)))
+    table["repeats"] = np.where(table["p_succ"] >= 1, 1.0, np.where(table["p_succ"] <= 0, np.inf, repeats))
+    table["t_answer"] = table["t_run"] * table["repeats"]
+    if best_only:
+        table = (table.sort_values(["t_answer", "chains", "sweeps"], kind="stable")
+                      .drop_duplicates(["instance_id", "platform"]))
+    table = table.sort_values(["n", "k", "instance_id", "platform", "chains", "sweeps"])
+    return table[TTA_COLUMNS].reset_index(drop=True)

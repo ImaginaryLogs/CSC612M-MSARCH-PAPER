@@ -144,6 +144,30 @@ if(AD_BUILD_PYTHON)
     list(APPEND ad_python_modules module_2_avx)
   endif()
 
+  # module_4_cuda: platform "exact_cuda" (src/exact_cuda.cu). Built when a CUDA compiler
+  # is found; elsewhere the platform reports that it is not built. --fmad=false keeps every
+  # team energy bit-identical to exact_cpu's (no fused multiply-add).
+  include(CheckLanguage)
+  check_language(CUDA)
+  option(AD_BUILD_CUDA "Build the CUDA backends (module_4_cuda)" ON)
+  if(AD_BUILD_CUDA AND CMAKE_CUDA_COMPILER)
+    if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
+      set(CMAKE_CUDA_ARCHITECTURES native)
+    endif()
+    enable_language(CUDA)
+    find_package(CUDAToolkit REQUIRED)
+    add_library(exact_cuda STATIC src/exact_cuda.cu)
+    target_include_directories(exact_cuda PUBLIC include)
+    set_target_properties(exact_cuda PROPERTIES POSITION_INDEPENDENT_CODE ON CUDA_STANDARD 17)
+    target_compile_options(exact_cuda PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--fmad=false>)
+    target_link_libraries(exact_cuda PUBLIC CUDA::cudart_static)
+    pybind11_add_module(module_4_cuda src/module_4_cuda.cpp)
+    target_link_libraries(module_4_cuda PRIVATE exact_cuda)
+    list(APPEND ad_python_modules module_4_cuda)
+  else()
+    message(STATUS "CUDA backends (module_4_cuda) skipped: no CUDA compiler found")
+  endif()
+
   # A MinGW-built extension must not depend on MinGW runtime DLLs that the Python
   # process cannot find, so link the compiler runtime in statically.
   if(MINGW)

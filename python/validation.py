@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import re
 from itertools import combinations
 
 from data_collectors import Instance, collect_validation_list
@@ -88,8 +89,14 @@ def literature_crosscheck(selected_drug_names: list[str]) -> dict:
     @return Dict with "known", "novel", and an explanatory "note".
     @see docs/modules/validation.md
     """
-    trial_drugs = {name.lower() for name in collect_validation_list()}  # TODO: raises until collected
-    known = [name for name in selected_drug_names if name.lower() in trial_drugs]
-    novel = [name for name in selected_drug_names if name.lower() not in trial_drugs]
+    # Trial interventions carry doses and forms ("Rivastigmine 9.5 mg/24 h (10 cm^2)"), so a
+    # drug counts as known when its name appears in one as a whole word, ignoring case.
+    trial_text = "\n".join(name.lower() for name in collect_validation_list())
+
+    def in_trials(name: str) -> bool:
+        return re.search(rf"(?<![a-z0-9]){re.escape(name.lower())}(?![a-z0-9])", trial_text) is not None
+
+    known = [name for name in selected_drug_names if in_trials(name)]
+    novel = [name for name in selected_drug_names if not in_trials(name)]
     return {"known": known, "novel": novel,
             "note": "Exploratory only -- see limitations.tex."}

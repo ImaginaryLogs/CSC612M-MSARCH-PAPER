@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the native pybind11 extension(s) under src/ (module_1, the exact_cpu
-# brute-force oracle; module_2, the scalar SA; module_2_avx, the AVX2 SA) and drops the
+# brute-force oracle; module_2, the scalar SA; module_2_avx, the AVX2 SA; module_4_cuda,
+# the exact_cuda GPU search, when nvcc is found) and drops the
 # compiled modules next to python/main.py so `import module_1` etc. work for
 # `uv run python/main.py`.
 #
@@ -57,7 +58,7 @@ fi
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPython_EXECUTABLE="$python_exe"
 cmake --build build -j --config Release
 
-for name in module_1 module_2 module_2_avx; do
+for name in module_1 module_2 module_2_avx module_4_cuda; do
   # "${name}.*" (with the dot) so that module_2 does not also match module_2_avx.
   native_module="$(find build -maxdepth 2 \( -name "${name}.*.so" -o -name "${name}.so" \
     -o -name "${name}.*.pyd" -o -name "${name}.pyd" \) -print -quit)"
@@ -65,6 +66,11 @@ for name in module_1 module_2 module_2_avx; do
     if [[ "$name" == module_2_avx ]]; then
       echo "note: module_2_avx was not built (it needs Windows x64 and NASM);" \
         "platform 'avx2' is unavailable" >&2
+      continue
+    fi
+    if [[ "$name" == module_4_cuda ]]; then
+      echo "note: module_4_cuda was not built (no CUDA compiler found);" \
+        "platform 'exact_cuda' is unavailable" >&2
       continue
     fi
     echo "build succeeded but ${name} (.so/.pyd) was not found under build/" >&2
