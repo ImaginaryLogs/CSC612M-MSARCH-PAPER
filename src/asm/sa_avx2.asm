@@ -416,7 +416,7 @@ refresh_core:
     pop         rbx
     ret
 
-wrapper for refresh core
+; wrapper for refresh core
 sa_avx2_refresh:
     push        r15
     mov         r15, rcx                    ; the chain
