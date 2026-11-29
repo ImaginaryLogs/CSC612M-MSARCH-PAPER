@@ -16,7 +16,8 @@ For the same seed, both make **exactly the same accept/reject decisions** as the
 | `src/module_4_cuda.cpp` | pybind11 module serving `exact_cuda`, `cuda` and `cuda_v2` (the annealers go through `src/sa_binding.hpp`) |
 | `tests/sa_cuda_test.cpp` | Standalone test (`ctest`): every GPU kernel against `scalar` and `avx2`, and v2 against v1 |
 | `tests/test_cuda_sa.py` | The same through Python, plus errors, timings and the pipeline |
-| `bench/sa_cuda_bench.cpp` | v1 against v2 and the CPU annealers over a range of chain counts |
+| `bench/sa_cuda_bench.cpp` | v1 against v2 and the CPU annealers over a range of chain counts; `--single` and `--decisions` for profiling |
+| `scripts/profile_cuda.ps1` | Runs Nsight Systems or Nsight Compute over the sizes in [Profiling](#profiling) |
 
 ## What "deterministic mode" means here
 
@@ -37,12 +38,13 @@ How the work is run (launch splitting, chains per block, v2's two ways of choosi
 
 - **Setup kernel:** each thread builds its chain's random starting team (partial Fisher-Yates), `g`, `E` and best team.
 - **Annealing kernel:** each thread runs its own chain: propose, accept test, commit, refresh every 1000 accepts. Chains never communicate, so there is no synchronization.
+- **The rebuild of `g`** (at setup and every 1000 accepts) reads whole rows, `lambda*P[order[m]]`, where `sa_scalar.c` reads columns. The values are the same because the matrix is exactly symmetric. Profiling led to this change ([Profiling](#profiling)).
 
 ### Memory layout and the update loop
 
 Per-chain arrays are interleaved across chains (`order[v * R + t]`, with R chains). `g` is interleaved in **groups of 4 drugs**: group x of chain t is the `float4` number `x * R + t`. The 32 threads of a warp working on the same group therefore touch one contiguous block. Rows of `lambda*P` are zero-padded to a multiple of 4. The g update loads 8 `float4` groups (32 drugs) per iteration from each row through the read-only cache (`__ldg`). The launch uses 32 threads (one warp) per block, so even a few hundred chains spread over many SMs.
 
-These choices were measured (RTX 5070 Ti, quick-mode runs, k = 5, T 2 → 0.02, Msteps/s):
+These choices were measured (RTX 5070 Ti, quick-mode runs, k = 5, T 2 → 0.02, Msteps/s), before the rebuild change above:
 
 | Version (each row adds to or replaces the one above) | n = 256, 4,096 chains | n = 256, 16,384 chains |
 |---|---:|---:|
@@ -77,7 +79,7 @@ The proposal's `sa_v2`: 32 threads share one chain, 4 chains per 128-thread bloc
 
 | Choice | Used | Measured against |
 |---|---|---|
-| Choosing the proposal | speculative | Lane 0 decides: speculative was faster at every size and chain count measured, 1.9–2.5× at n = 64, 1.2–1.3× at n = 2,048 and 1.02–1.07× at n = 8,192, where the update dominates |
+| Choosing the proposal | speculative | Lane 0 decides: speculative was faster at every size and chain count measured, 1.9–2.5× at n = 64, 1.1–1.3× at n = 2,048 and 1.02–1.07× at n = 8,192, where the update dominates |
 | Update granularity | a 4-drug `float4` per lane | The proposal's literal "lane l updates drugs l, l+32, …", one float each: 318 vs 460 Msteps/s at n = 2,048 and 4,096 chains (tuning runs, ×4 unrolled) |
 | Update unroll | ×8 | ×1, ×2, ×4: at n = 2,048 and 4,096 chains, ×8 gave 541–555, ×1 515–522 and ×4 460–471 (two rounds of 5 runs each). At n = 256 the differences were within run-to-run noise |
 | Chains per block | 4 (the proposal's) | No setting wins everywhere. At n = 256, 1 chain per block was 40–55% faster at 4,096–16,384 chains. At n = 2,048, 4 per block was 25–30% faster than 1 at 512 chains. At n = 64, 128, 384, 512, 768 and 1,024 the two were within about 10%. The cause has not been profiled; `sa_cuda_bench --per-block` repeats the comparison |
@@ -114,44 +116,46 @@ build\Release\sa_cuda_bench.exe    & rem --quick, --n, --chains, --lane0, --per-
 
 ## Results
 
-Intel Core Ultra 7 265KF and NVIDIA GeForce RTX 5070 Ti (driver 610.88), Windows 11, MSVC 19.52 + CUDA 13.2. Random instances, k = 5, T 2 → 0.02, λ = 1. Each chain gets 25,600 proposals up to n = 1,024, then 20 sweeps (40,960 at n = 2,048; 81,920 at 4,096; 163,840 at 8,192). Best of 3, except n = 4,096 and 8,192 (marked \*: one run, up to 4,096 chains). Rates are **end to end**: the whole solve call, including host setup and copies. CPU numbers are one thread pinned to a P-core; in this MSVC build the "scalar" C code is partly auto-vectorized. At 64 chains every GPU kernel returned the same answer as AVX2 at every n.
+Intel Core Ultra 7 265KF and NVIDIA GeForce RTX 5070 Ti (driver 610.88), Windows 11, MSVC 19.52 + CUDA 13.2. Random instances, k = 5, T 2 → 0.02, λ = 1. Each chain gets 25,600 proposals up to n = 1,024, then 20 sweeps (40,960 at n = 2,048; 81,920 at 4,096; 163,840 at 8,192). Best of 3, except n = 4,096 and 8,192 (marked \*: one run, up to 4,096 chains). Sizes from n = 2,048 up were run in two passes, and each entry keeps the better one. Rates are **end to end**: the whole solve call, including host setup and copies. CPU numbers are one thread pinned to a P-core; in this MSVC build the "scalar" C code is partly auto-vectorized. At 64 chains every GPU kernel returned the same answer as AVX2 at every n.
+
+These tables are from v1 with the row-wise rebuild of `g` ([Profiling](#profiling)). The PC was in normal use, with other programs open. v2 and AVX2, whose code did not change, came out within 7% of an earlier run of the same tables in all but one case (AVX2 at n = 4,096, 9% lower), so read differences of a few percent as noise. [Profiling](#profiling) also found that more chains do not help the \* sizes.
 
 **Best throughput** (million proposals per second; chain count in brackets)
 
 | n | AVX2, 1 thread | v1, best | v2, best | v2 vs AVX2 | v1 vs AVX2 |
 |---:|---:|---:|---:|---:|---:|
-| 64 | 129 | 8,033 (16,384) | 8,393 (65,536) | 65× | 62× |
-| 256 | 102 | 1,990 (16,384) | 3,386 (65,536) | 33× | 19× |
-| 1,024 | 20.5 | 301 (4,096) | 1,376 (65,536) | 67× | 15× |
-| 2,048 | 7.0 | 96 (4,096) | **723** (65,536) | **103×** | 14× |
-| 4,096\* | 3.0 | 28 (4,096) | 179 (4,096) | 60× | 9× |
-| 8,192\* | 1.3 | 10.6 (4,096) | 35 (4,096) | 26× | 8× |
+| 64 | 130 | 7,968 (16,384) | 8,213 (65,536) | 63× | 61× |
+| 256 | 101 | 1,963 (16,384) | 3,288 (65,536) | 33× | 20× |
+| 1,024 | 19.5 | 327 (4,096) | 1,332 (65,536) | 68× | 17× |
+| 2,048 | 6.7 | 100 (4,096) | **707** (65,536) | **105×** | 15× |
+| 4,096\* | 2.7 | 30 (4,096) | 178 (4,096) | 66× | 11× |
+| 8,192\* | 1.3 | 13.3 (4,096) | 35 (4,096) | 28× | 11× |
 
 **v2 ÷ v1 throughput** (speculative, by number of chains)
 
 | n | 1 | 64 | 512 | 4,096 | 16,384 | 65,536 |
 |---:|---:|---:|---:|---:|---:|---:|
-| 64 | 2.0 | 4.4 | 4.1 | 1.9 | 1.01 | 1.09 |
-| 256 | 3.5 | 12 | 12 | 2.7 | 1.7 | 2.4 |
-| 1,024 | 5.0 | 17 | 16 | 4.1 | 6.4 | 7.2 |
-| 2,048 | 4.6 | 16 | 15 | 6.4 | 8.0 | 8.5 |
-| 4,096\* | 3.9 | 16 | 14 | 6.4 | | |
-| 8,192\* | 4.8 | 17 | 9.6 | 3.3 | | |
+| 64 | 2.0 | 4.4 | 4.1 | 1.9 | 0.99 | 1.07 |
+| 256 | 3.5 | 11 | 11 | 2.4 | 1.6 | 2.4 |
+| 1,024 | 4.8 | 15 | 14 | 3.5 | 6.4 | 7.1 |
+| 2,048 | 5.1 | 13 | 13 | 6.0 | 8.0 | 8.5 |
+| 4,096\* | 4.3 | 14 | 11 | 5.9 | | |
+| 8,192\* | 4.7 | 13 | 7.2 | 2.6 | | |
 
 **v2 ÷ v1 with lane 0 deciding** (the proposal's design)
 
 | n | 1 | 64 | 512 | 4,096 | 16,384 | 65,536 |
 |---:|---:|---:|---:|---:|---:|---:|
-| 64 | 1.02 | 2.3 | 2.1 | **0.82** | **0.40** | **0.43** |
-| 256 | 1.9 | 6.2 | 6.0 | 2.1 | 1.4 | 2.1 |
-| 1,024 | 3.6 | 12 | 12 | 3.6 | 5.7 | 6.5 |
-| 2,048 | 3.7 | 13 | 12 | 5.1 | 6.4 | 6.7 |
-| 4,096\* | 3.6 | 15 | 13 | 5.4 | | |
-| 8,192\* | 4.7 | 17 | 9.2 | 3.1 | | |
+| 64 | 1.02 | 2.2 | 2.1 | **0.83** | **0.40** | **0.43** |
+| 256 | 1.9 | 5.7 | 5.5 | 1.9 | 1.4 | 2.1 |
+| 1,024 | 3.4 | 11 | 11 | 3.2 | 5.8 | 6.3 |
+| 2,048 | 4.5 | 12 | 11 | 4.8 | 6.4 | 6.7 |
+| 4,096\* | 3.9 | 13 | 11 | 4.9 | | |
+| 8,192\* | 4.6 | 13 | 7.0 | 2.4 | | |
 
 **Where v1 and v2 cross over.** The proposal expected the faster version to depend on n, and asked for the crossover.
-- **Lane 0 deciding** (the proposal's design): there is one. At n = 64 with 4,096 or more chains, v1 wins (v2 reaches only 0.40–0.82× of v1). From n = 256 up, v2 wins at every chain count measured.
-- **Speculative:** the crossover disappears. v2 was at least as fast as v1 at every point measured, and tied with it at n = 64 with 16,384 or more chains.
+- **Lane 0 deciding** (the proposal's design): there is one. At n = 64 with 4,096 or more chains, v1 wins (v2 reaches only 0.40–0.83× of v1). From n = 256 up, v2 wins at every chain count measured.
+- **Speculative:** there is no real crossover. At n = 64 with 16,384 or more chains the two are tied (v2 ÷ v1 = 0.99 and 1.07). At every other point measured, v2 was at least 1.6× as fast.
 
 At small n the update is tiny, and v1 runs 32 chains per warp where v2 runs one. Speculation puts v2's idle lanes to work, which is why it matches v1 there.
 
@@ -159,21 +163,142 @@ At small n the update is tiny, and v1 runs 32 chains per warp where v2 runs one.
 
 | n | AVX2 | v1 | v2 | v2, lane 0 |
 |---:|---:|---:|---:|---:|
-| 64 | 0.20 | 8.3 | 4.0 | 8.1 |
-| 256 | 0.34 | 19.7 | 5.7 | 10.6 |
-| 1,024 | 6.1 | 78 | 17 | 23 |
-| 2,048 | 33 | 257 | 55 | 67 |
-| 4,096\* | 138 | 1,556 | 397 | 422 |
-| 8,192\* | 537 | 8,518 | 1,803 | 1,847 |
+| 64 | 0.20 | 8.2 | 4.0 | 8.1 |
+| 256 | 0.34 | 19.5 | 5.7 | 10.6 |
+| 1,024 | 6.3 | 78 | 16 | 23 |
+| 2,048 | 31 | 308 | 59 | 67 |
+| 4,096\* | 137 | 2,148 | 449 | 466 |
+| 8,192\* | 567 | 8,337 | 1,835 | 1,918 |
 
-v2 cuts v1's single-chain time 2–5×, since 32 lanes share each update. The CPU is still faster for one chain: AVX2 beats v2 by 1.7× (n = 2,048) to 20× (n = 64). The GPU wins on throughput once hundreds of chains run at once.
+v2 cuts v1's single-chain time 2–5×, since 32 lanes share each update. The CPU is still faster for one chain: AVX2 beats v2 by 1.9× (n = 2,048) to 20× (n = 64). The GPU wins on throughput once hundreds of chains run at once.
 
-**How throughput scales.** v1 falls off once each chain's `g` and `order` (8 bytes per drug per chain, in global memory) grow well past the 48 MB L2 cache: past 16,384 chains at n = 256, and past 4,096 at n = 1,024. v2 keeps each running chain in shared memory, and its throughput kept rising or held level up to 65,536 chains. That fits an L2-capacity explanation for v1, but it has not been confirmed with Nsight.
+**Single-chain GPU times on this PC are unstable.** They differ by about 2× between sessions: the same v1 took 248 ms in one and 539 ms in another at n = 2,048. In the slow runs checked, both GPU clocks were at full speed, so the cause is unknown. Treat the GPU columns from n = 1,024 up as rough, and compare single-chain times only when they were measured together.
+
+**How throughput scales.** v1 falls off once each chain's `g` and `order` (8 bytes per drug per chain, in global memory) grow well past the 48 MB L2 cache: past 16,384 chains at n = 256, and past 4,096 at n = 1,024. v2 keeps each running chain in shared memory, and its throughput kept rising or held level up to 65,536 chains. That fits an L2-capacity explanation for v1, which a controlled timing in [Profiling](#profiling) supports. The Nsight Compute counters that would confirm it are not collected yet.
+
+## Profiling
+
+Done on 2026-11-30 with the machine above (Nsight Systems 2025.6.3). It led to a faster rebuild of `g` in v1 ([below](#v1s-rebuild-of-g)); the v1 numbers here are measured with it, except where marked "before".
+
+- **Nsight Systems** (timelines): done.
+- **Nsight Compute** (hardware counters): **not collected yet.** Reading GPU performance counters needs administrator rights on this PC (`ERR_NVGPUCTRPERM`), for every metric. So nothing below comes from a counter. The numbers are timings, kernel settings from the Nsight Systems trace, arithmetic from the code, and counts from the solver's own decisions.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\profile_cuda.ps1 -Tool nsys   # any PowerShell
+powershell -ExecutionPolicy Bypass -File scripts\profile_cuda.ps1 -Tool ncu    # Administrator PowerShell
+build\Release\sa_cuda_bench.exe --decisions --n 2048 --chains 4096
+```
+
+(`-ExecutionPolicy Bypass` lets that one run use the script under Windows' default policy; it changes no saved setting.) Both need the `build\` that `run.bat` makes; the reports go to `build\profiles\`. The `ncu` run takes one launch early and one late in the run for v1 and v2 at n = 64, 256, 2,048 and 8,192 (lane 0 too at 64 and 256). Its commands have been tried only as far as the permission error, so its export to CSV is untested.
+
+The runs here use the benchmark's instance and schedule at 4,096 chains (16,384 at n = 64). Rates are **GPU kernel** time, taken from runs without the profiler, so they differ a little from the end-to-end tables above.
+
+### Timeline
+
+| What | Measured, over 15 solves (n = 64–8,192) |
+|---|---|
+| Gaps between annealing launches | 0.1–1.6% of the time from the first launch to the last (0.06–0.4% in an earlier session): splitting a run into launches costs little |
+| Setup kernel plus copies | at most 0.4% of the annealing kernels' time (host-side work is not in this trace) |
+| Longest launch (target 100 ms) | v2: 106 ms. v1: 154 ms at n = 8,192 (271 ms before the [rebuild change](#v1s-rebuild-of-g)). Windows' limit is about 2 s |
+| Registers per thread | v1: 116; v2: 68 |
+| v2 shared memory per block | 1.5 KB (n = 64), 6 KB (256), 24 KB (1,024), 48 KB (2,048), 96 KB (4,096; and 8,192 with 2 chains per block) |
+
+A multiprocessor (SM) of this GPU has 100 KB of shared memory. So at most **560, 280 and 140** v2 chains can be resident at n = 2,048, 4,096 and 8,192 (70 SMs); the others wait for a place.
+
+### Busy and idle lanes
+
+Every backend makes the same decisions, so the accept/reject trace shows what each warp had to do (`--decisions`; n = 2,048, 4,096 chains):
+
+| Part of the run | Accept rate | v1: steps where a warp runs the update | v1: of its 32 lanes, updating | v2: proposals decided per pass |
+|---|---:|---:|---:|---:|
+| 1st quarter | 70% | 100% | 22.5 | 1.4 |
+| 2nd quarter | 26% | 98% | 8.3 | 3.9 |
+| 3rd quarter | 1.3% | 28.5% | 1.4 | 25.5 |
+| 4th quarter | under 0.05% | 1.5% | 1.0 | 31.6 |
+| **Whole run** | 24% | 57% | **13.6** | **3.9** |
+
+- **v1:** over the whole run, only 12–14 of 32 lanes (about 40%) update when a warp runs the update (n = 64, 256 and 2,048). Late in the run it is usually one lane, while 31 wait.
+- **v2 speculative:** early on, a pass decides barely more than lane 0 alone would (1 per pass); late on, nearly all 32 of its proposals count. In the benchmark tables, speculation made v2 1.9–2.5× as fast as lane 0 deciding at n = 64, 1.2–1.9× at n = 256 and 1.1–1.3× at n = 2,048.
+- **v2's update** has work for all 32 lanes only when a row has at least 32 groups of 4 drugs. At n = 64 a row has 16, so half the lanes idle.
+
+### Memory traffic
+
+For each accepted swap, v1's update reads two rows of `lambda*P` and reads and writes `g`: about 16n bytes of global memory. v2 keeps `g` in shared memory, so it moves about 8n. "GB/s" below is those bytes divided by kernel time. It leaves out the proposals and rebuilds, and it does not say whether a byte came from cache or DRAM. Each value is a median of 3.
+
+| n | `lambda*P` table | v1's `g`, all chains | v1 Msteps/s | v2 Msteps/s | v1 GB/s | v2 GB/s |
+|---:|---:|---:|---:|---:|---:|---:|
+| 64 | 16 KB | 4 MB | 8,104 | 8,120 | 1,985 | 994 |
+| 256 | 256 KB | 4 MB | 1,223 | 3,093 | 1,190 | 1,505 |
+| 1,024 | 4 MB | 16 MB | 351 | 1,308 | 1,391 | 2,590 |
+| 2,048 | 16 MB | 32 MB | 104 | 701 | 830 | 2,790 |
+| 4,096 | 64 MB | 64 MB | 31.2 | 206 | 496 | 1,634 |
+| 8,192 | 256 MB | 128 MB | 13.7 | 37.8 | 435 | 600 |
+
+The L2 cache is 48 MB. The DRAM peak is **883 GB/s** at the 13,801 MHz memory clock `nvidia-smi` showed during runs. At n = 1,024–2,048, v2 moves 2.6–2.8 TB/s, about three times that peak, so most of those reads come from cache.
+
+Doubling n doubles the update's work, so by itself it should at most halve the speed. v1 slows 3.4× from n = 1,024 to 2,048, and v2 slows 3.4× from 2,048 to 4,096 and 5.4× from 4,096 to 8,192. Two controlled tests show why. In both, "GB/s per chain" is the update traffic, counted as in the table above, divided by the number of chains on the GPU at once. Each value is a median of 3.
+
+**v1 slows when its data outgrows the L2.** The number of chains is held fixed, so only n changes. The data is the table plus every chain's `g` and `order`.
+
+| | n = 512 | n = 1,024 | n = 2,048 |
+|---|---:|---:|---:|
+| 1,024 chains: data | 5 MB | 12 MB | 32 MB |
+| 1,024 chains: GB/s per chain | 0.349 | 0.370 | 0.381 |
+| 4,096 chains: data | 17 MB | 36 MB | **80 MB** |
+| 4,096 chains: GB/s per chain | 0.308 | 0.325 | **0.182** |
+
+A chain keeps its rate while the data fits in 48 MB, and loses over 40% when it does not.
+
+**v2 is held back by how few chains fit in shared memory.** Here every run has 70 blocks for the 70 SMs, with 1, 2 or 4 chains per block. This assumes one block lands on each SM; the trace does not show placement. GB/s per chain:
+
+| Chains per SM | n = 2,048 | n = 4,096 | n = 8,192 |
+|---:|---:|---:|---:|
+| 1 | 6.85 | 6.19 | 4.40 |
+| 2 | 6.64 | 6.12 | 4.33 |
+| 4 | 6.43 | 5.96 | does not fit |
+
+- Up to 4 chains per SM, a chain goes at nearly the same pace however many others run, so total speed rises almost in step with the number of chains.
+- **DRAM bandwidth is not the limit at n = 8,192.** 140 chains move 606 GB/s, about twice what 70 move (308 GB/s). The full 4,096-chain run, with 140 resident, also reaches about that (600 GB/s).
+- **2,048 → 4,096 (3.4× slower):** going from 560 to 280 resident chains costs 1.55× (701 → 452 Msteps/s, both at n = 2,048). At 8 chains per SM they slow each other, so this is less than 2×. At 280 chains, doubling n then costs 2.16× (452 → 210): twice the work, and each chain 7% slower. So the table outgrowing the L2 (16 → 64 MB) explains little of this step.
+- **4,096 → 8,192 (5.4× slower):** half the resident chains (140 against 280, which costs 1.95× at n = 4,096), twice the work, and each chain 29% slower (6.12 → 4.33 GB/s). With a 256 MB table, more rows must come from DRAM, which would make each chain wait longer. That last step is an inference; Nsight Compute's cache and stall counters can check it.
+
+**More chains do not help the large sizes.** Kernel Msteps/s with 4 sweeps (a different schedule, so compare only within this table):
+
+| Chains | v1, n = 4,096 | v2, n = 4,096 | v1, n = 8,192 | v2, n = 8,192 |
+|---:|---:|---:|---:|---:|
+| 1,024 | 13.3 | 159 | 5.5 | 29.5 |
+| 4,096 | 29.0 | 169 | 12.5 | 32.0 |
+| 16,384 | 28.3 | 167 | 12.1 | 30.5 |
+
+Going from 4,096 to 16,384 chains makes neither version faster. The 4,096-chain cap on the \* rows above is therefore not why the large sizes are slow.
+
+### v1's rebuild of `g`
+
+Every 1,000 accepts, a chain rebuilds `g` from its team. Until this profiling, v1's `compute_g` read `lambda*P` **column by column**: for each drug v, row v at the team's k columns. That is cheap at setup, when a warp's lanes all read the same row at once. During annealing, chains reach 1,000 accepts at different steps, so a lane usually made n × k widely spaced reads while its warp waited.
+
+**v1 now reads whole rows** (row `order[m]` at element v), as v2 does. The values are the same because the matrix is exactly symmetric, and they are added in the same order, so no decision changes: `sa_cuda_test`, including T7, passes.
+
+The old and new builds were compared by running them in turn. **New ÷ old speed**, best of two rounds:
+
+| n | 1 chain | 64 | 512 | 4,096 | 16,384 | 65,536 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 64 | 1.00 | 1.01 | 1.00 | 1.01 | 1.01 | 0.99 |
+| 256 | 1.02 | 1.11 | 1.12 | 1.10 | 1.02 | 0.99 |
+| 1,024 | 1.02 | 1.15 | 1.13 | 1.12 | 0.98 | 0.99 |
+| 2,048 | 1.03 | 1.18 | 1.15 | 1.04 | 1.01 | 1.02 |
+| 4,096 | 1.16 | | | 1.13 | | |
+| 8,192 | 1.03 | | | 1.22 | | |
+
+- Rates are end to end, from `sa_cuda_bench`; the 1-chain column is old latency ÷ new. A round is the best of 3 runs up to n = 2,048 and 4,096 chains, and one run otherwise.
+- The two 4,096-chain entries at n = 4,096 and 8,192 are different: kernel time from `--single`, median of 3 at 4,096 and one run at 8,192.
+- **The gain is at 64–4,096 chains.** At n = 64, and with 16,384 or more chains, the two are within 2%; why the gain disappears there is not known.
+- At n = 8,192, the longest launch in the trace fell from 271 to 154 ms.
 
 ## Limits and what is not done
 
 - The CPU comparison is **single-threaded**. No multi-core CPU backend exists, so these ratios do not say how the GPU compares with all 20 CPU threads.
 - `benchmark_analysis.speedup_table()` compares `t_kernel`. For the GPU platforms that is the GPU kernels only; host setup, allocation and copies are not in it (the whole call is `extra["t_solve_wall"]`). The CPU `t_kernel` includes their setup. With few chains or short runs, compare `t_solve_wall`.
 - v2 runs only up to n = 16,896 on this GPU (one chain's state per block's shared memory). v1 has no such limit.
-- **Nsight profiling** and the **integer** deterministic mode are not done. The explanations above for L2 capacity and the chains-per-block outliers are therefore untested.
+- **Nsight Compute** counters are not collected yet ([Profiling](#profiling)). The explanations of the large sizes rest on controlled timings, and the chains-per-block outliers are unexplained.
+- The **integer** deterministic mode is not built.
 - In v1, a warp waits while any of its lanes runs the O(n) update (SIMT divergence), because each lane is a different chain. In v2 all 32 lanes work on the same chain.

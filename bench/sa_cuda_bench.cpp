@@ -4,6 +4,18 @@
  *
  *   sa_cuda_bench [--quick] [--repeats R] [--k K] [--n N,N,...] [--chains C,C,...]
  *                 [--lane0] [--per-block C] [--csv FILE]
+ *   sa_cuda_bench --single v1|v2|lane0 --n N --chains C [--sweeps S] [--launch-steps X]
+ *                 [--k K] [--per-block C]
+ *   sa_cuda_bench --decisions --n N --chains C [--sweeps S] [--k K]
+ *
+ * --single runs one solve of one GPU kernel and nothing else, for a profiler
+ * (scripts/profile_cuda.ps1). Launches size themselves as in a normal run; with
+ * --launch-steps X they grow 16, 64, 256, ... and stay at X proposals per chain, so a
+ * given launch number always covers the same steps.
+ * --decisions runs v1 once with every decision recorded and works out, for each quarter of
+ * the run, the accept rate, how many of a v1 warp's 32 lanes work when it runs the g
+ * update, and how many proposals one speculative v2 pass decides. These are counts from
+ * the decisions themselves (every backend makes the same ones), not profiler readings.
  *
  * For each n, the CPU backends (scalar, and AVX2 when built) run a few chains on one
  * thread; their throughput does not depend on the number of chains, since they run one
@@ -142,11 +154,153 @@ static void write_csv(FILE *csv, int n, int k, const char *name, int chains, con
     fprintf(csv, "\n");
 }
 
+/* The settings every mode shares: the schedule and, unless --sweeps is given, enough
+   sweeps for steps_per_chain proposals per chain. */
+static SaSettings make_settings(int n, long long steps_per_chain, int sweeps_option)
+{
+    SaSettings s;
+    s.seed = 2026;
+    s.chains = 1;
+    s.sweeps = sweeps_option > 0 ? sweeps_option : (int)std::max<long long>(20, steps_per_chain / n);
+    s.t0 = 2.0;
+    s.t1 = 0.02;
+    s.trace_steps = 0;
+    return s;
+}
+
+/* --single: one solve of one GPU kernel, nothing else on the GPU. */
+static int run_single(const std::string &backend, int n, int k, int chains, int sweeps,
+                      long long launch_steps)
+{
+    SaCudaOptions options;
+    options.v2_chains_per_block = per_block_option;
+    options.v2_speculate = backend != "lane0";
+    if (launch_steps > 0) { /* a fixed size: launches only grow, up to the cap */
+        options.max_steps_per_launch = launch_steps;
+        options.target_launch_seconds = 1e9;
+    }
+    const Instance in = random_instance(n);
+    const SaProblem p = {n, k, 1.0, in.w.data(), in.P.data()};
+    SaSettings s = make_settings(n, 25600, sweeps);
+    s.chains = chains;
+    std::vector<int> best(k + 1, 0);
+    SaResult r{};
+    r.best = best.data();
+    SaCudaStats stats;
+    const auto t0 = std::chrono::steady_clock::now();
+    const SaStatus status = backend == "v1" ? sa_cuda_solve(&p, &s, &r, nullptr, &options, &stats)
+                                            : sa_cuda_v2_solve(&p, &s, &r, nullptr, &options, &stats);
+    const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    if (status != SA_OK) {
+        fprintf(stderr, "solve failed: %s\n", sa_status_message(status));
+        return 1;
+    }
+    /* Global memory the g updates read and write: two rows of lambda*P per accepted swap,
+       and in v1 also g itself (v2 keeps g in shared memory). */
+    const double row_bytes = 4.0 * ((n + 3) / 4 * 4);
+    const double update_bytes = (double)r.accepts * row_bytes * (backend == "v1" ? 4 : 2);
+    printf("single backend=%s n=%d k=%d chains=%d sweeps=%d proposals=%lld accepts=%lld "
+           "accept_rate=%.4f kernel_s=%.6f wall_s=%.6f msteps_per_s_kernel=%.1f "
+           "update_global_gb_per_s=%.1f launches=%d blocks=%d chains_per_block=%d "
+           "shared_bytes_per_block=%zu\n",
+           backend.c_str(), n, k, chains, s.sweeps, r.proposals, r.accepts,
+           (double)r.accepts / (double)r.proposals, stats.t_kernel, wall,
+           (double)r.proposals / stats.t_kernel / 1e6, update_bytes / stats.t_kernel / 1e9,
+           stats.launches, stats.blocks, stats.chains_per_block, stats.shared_bytes_per_block);
+    return 0;
+}
+
+/* --decisions: what the accept/reject sequence means for the two kernels' warps. */
+static int run_decisions(int n, int k, int chains, int sweeps)
+{
+    const Instance in = random_instance(n);
+    const SaProblem p = {n, k, 1.0, in.w.data(), in.P.data()};
+    SaSettings s = make_settings(n, 25600, sweeps);
+    s.chains = chains;
+    const long long total = (long long)s.sweeps * n; /* proposals per chain */
+    s.trace_steps = total;
+    std::vector<uint8_t> trace((size_t)chains * (size_t)total);
+    std::vector<int> best(k + 1, 0);
+    SaResult r{};
+    r.best = best.data();
+    const SaStatus status = sa_cuda_solve(&p, &s, &r, trace.data());
+    if (status != SA_OK) {
+        fprintf(stderr, "solve failed: %s\n", sa_status_message(status));
+        return 1;
+    }
+
+    struct Phase {
+        long long proposals = 0, accepts = 0;
+        long long warp_steps = 0, update_steps = 0, lanes_available = 0, lanes_updating = 0;
+        long long passes = 0, decided = 0;
+    };
+    const int kPhases = 4;
+    Phase phases[kPhases + 1]; /* the last one is the whole run */
+    auto phase_of = [&](long long step) { return (int)(step * kPhases / total); };
+
+    /* v1: threads 32w .. 32w+31 are one warp, running chains 32w .. 32w+31 in step. */
+    for (int first = 0; first < chains; first += 32) {
+        const int lanes = std::min(32, chains - first);
+        for (long long step = 0; step < total; step++) {
+            int accepted = 0;
+            for (int lane = 0; lane < lanes; lane++) accepted += trace[(size_t)(first + lane) * total + step];
+            for (Phase *ph : {&phases[phase_of(step)], &phases[kPhases]}) {
+                ph->proposals += lanes;
+                ph->accepts += accepted;
+                ph->warp_steps++;
+                if (accepted > 0) {
+                    ph->update_steps++;
+                    ph->lanes_updating += accepted;
+                    ph->lanes_available += 32;
+                }
+            }
+        }
+    }
+    /* Speculative v2: a pass judges up to 32 proposals, stops at the sweep's end, and
+       decides everything up to its first accept (launch boundaries, which can shorten a
+       pass, are not counted). */
+    for (int c = 0; c < chains; c++) {
+        const uint8_t *t = trace.data() + (size_t)c * total;
+        for (long long step = 0; step < total;) {
+            const long long count = std::min<long long>(32, n - step % n);
+            long long advanced = count;
+            for (long long x = 0; x < count; x++) {
+                if (t[step + x]) {
+                    advanced = x + 1;
+                    break;
+                }
+            }
+            for (Phase *ph : {&phases[phase_of(step)], &phases[kPhases]}) {
+                ph->passes++;
+                ph->decided += advanced;
+            }
+            step += advanced;
+        }
+    }
+
+    printf("decisions n=%d k=%d chains=%d sweeps=%d\n\n", n, k, chains, s.sweeps);
+    printf("| part of the run | accept rate | v1: steps where a warp runs the update | "
+           "v1: of its 32 lanes, updating | v2: proposals decided per pass |\n");
+    printf("|---|---:|---:|---:|---:|\n");
+    const char *names[kPhases + 1] = {"1st quarter", "2nd quarter", "3rd quarter", "4th quarter", "whole run"};
+    for (int x = 0; x <= kPhases; x++) {
+        const Phase &ph = phases[x];
+        printf("| %s | %.1f%% | %.1f%% | %.1f | %.1f |\n", names[x], 100.0 * ph.accepts / ph.proposals,
+               100.0 * ph.update_steps / ph.warp_steps,
+               ph.update_steps ? 32.0 * ph.lanes_updating / ph.lanes_available : 0.0,
+               ph.passes ? (double)ph.decided / ph.passes : 0.0);
+    }
+    return 0;
+}
+
 static int run(int argc, char **argv)
 {
-    bool quick = false, lane0 = false;
+    bool quick = false, lane0 = false, decisions = false;
     int repeats = 3;
     int k = 5;
+    int sweeps_option = 0;
+    long long launch_steps = 0;
+    std::string single;
     const char *csv_path = nullptr;
     std::vector<int> size_list, chain_list;
     for (int i = 1; i < argc; i++) {
@@ -158,11 +312,17 @@ static int run(int argc, char **argv)
         else if (!strcmp(argv[i], "--n") && i + 1 < argc) size_list = parse_list(argv[++i]);
         else if (!strcmp(argv[i], "--chains") && i + 1 < argc) chain_list = parse_list(argv[++i]);
         else if (!strcmp(argv[i], "--csv") && i + 1 < argc) csv_path = argv[++i];
+        else if (!strcmp(argv[i], "--single") && i + 1 < argc) single = argv[++i];
+        else if (!strcmp(argv[i], "--decisions")) decisions = true;
+        else if (!strcmp(argv[i], "--sweeps") && i + 1 < argc) sweeps_option = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--launch-steps") && i + 1 < argc) launch_steps = atoll(argv[++i]);
         else {
             fprintf(stderr,
                     "usage: %s [--quick] [--repeats R] [--k K] [--n N,..] [--chains C,..] [--lane0] "
-                    "[--per-block C] [--csv FILE]\n",
-                    argv[0]);
+                    "[--per-block C] [--csv FILE]\n"
+                    "       %s --single v1|v2|lane0 --n N --chains C [--sweeps S] [--launch-steps X]\n"
+                    "       %s --decisions --n N --chains C [--sweeps S]\n",
+                    argv[0], argv[0], argv[0]);
             return 2;
         }
     }
@@ -170,6 +330,18 @@ static int run(int argc, char **argv)
     if (device.empty()) {
         fprintf(stderr, "no CUDA device\n");
         return 1;
+    }
+    if (!single.empty() || decisions) {
+        if (!single.empty() && single != "v1" && single != "v2" && single != "lane0") {
+            fprintf(stderr, "--single takes v1, v2 or lane0\n");
+            return 2;
+        }
+        if (size_list.size() != 1 || chain_list.size() != 1 || k < 1 || k >= size_list[0]) {
+            fprintf(stderr, "--single and --decisions need one --n, one --chains and 0 < k < n\n");
+            return 2;
+        }
+        return decisions ? run_decisions(size_list[0], k, chain_list[0], sweeps_option)
+                         : run_single(single, size_list[0], k, chain_list[0], sweeps_option, launch_steps);
     }
 #ifdef SA_BENCH_HAVE_AVX2
     /* Keep the CPU timings on one fast core (the first logical processor is a P-core on

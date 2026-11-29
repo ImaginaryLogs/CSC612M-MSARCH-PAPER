@@ -76,14 +76,18 @@ __device__ __forceinline__ const float *lam_row(const KernelArgs &a, int drug) {
     return a.lam_p + static_cast<size_t>(drug) * a.row;
 }
 
-/// compute_g() of sa_scalar.c for chain t: g[v] = -w[v] + sum over the team of lambda*P.
+/// compute_g() of sa_scalar.c for chain t: g[v] = -w[v] + sum over the team of lambda*P,
+/// adding in team order. The scalar code reads row v at column order[m]; this reads row
+/// order[m] at column v, the same value because lambda*P is exactly symmetric. A thread
+/// then walks k rows front to back instead of jumping a row for every drug. That matters
+/// in the rebuild every 1000 accepts, which a chain usually does while the rest of its
+/// warp waits.
 __device__ void compute_g(const KernelArgs &a, int t) {
     const size_t stride = static_cast<size_t>(a.chains);
     const int *order = a.order + t;
     for (int v = 0; v < a.n; ++v) {
         float sum = -a.w[v];
-        const float *row = lam_row(a, v);
-        for (int m = 0; m < a.k; ++m) sum += row[order[m * stride]];
+        for (int m = 0; m < a.k; ++m) sum += lam_row(a, order[m * stride])[v];
         a.g[g_index(a, v, t)] = sum;
     }
 }
