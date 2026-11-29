@@ -174,14 +174,14 @@ v2 cuts v1's single-chain time 2–5×, since 32 lanes share each update. The CP
 
 **Single-chain GPU times on this PC are unstable.** They differ by about 2× between sessions: the same v1 took 248 ms in one and 539 ms in another at n = 2,048. In the slow runs checked, both GPU clocks were at full speed, so the cause is unknown. Treat the GPU columns from n = 1,024 up as rough, and compare single-chain times only when they were measured together.
 
-**How throughput scales.** v1 falls off once each chain's `g` and `order` (8 bytes per drug per chain, in global memory) grow well past the 48 MB L2 cache: past 16,384 chains at n = 256, and past 4,096 at n = 1,024. v2 keeps each running chain in shared memory, and its throughput kept rising or held level up to 65,536 chains. That fits an L2-capacity explanation for v1, which a controlled timing in [Profiling](#profiling) supports. The Nsight Compute counters that would confirm it are not collected yet.
+**How throughput scales.** v1 falls off once each chain's `g` and `order` (8 bytes per drug per chain, in global memory) grow well past the 48 MB L2 cache: past 16,384 chains at n = 256, and past 4,096 at n = 1,024. v2 keeps each running chain in shared memory, and its throughput kept rising or held level up to 65,536 chains. That fits an L2-capacity explanation for v1, which a controlled timing and the [Nsight Compute counters](#nsight-compute-counters) in Profiling support.
 
 ## Profiling
 
 Done on 2026-11-30 with the machine above (Nsight Systems 2025.6.3). It led to a faster rebuild of `g` in v1 ([below](#v1s-rebuild-of-g)); the v1 numbers here are measured with it, except where marked "before".
 
 - **Nsight Systems** (timelines): done.
-- **Nsight Compute** (hardware counters): **not collected yet.** Reading GPU performance counters needs administrator rights on this PC (`ERR_NVGPUCTRPERM`), for every metric. So nothing below comes from a counter. The numbers are timings, kernel settings from the Nsight Systems trace, arithmetic from the code, and counts from the solver's own decisions.
+- **Nsight Compute** (hardware counters): done, in an Administrator PowerShell, with Nsight Compute 2026.1.0. Reading GPU performance counters needs administrator rights on this PC (`ERR_NVGPUCTRPERM`). The counters are in [their own subsection](#nsight-compute-counters). The other subsections use timings, kernel settings from the Nsight Systems trace, arithmetic from the code, and counts from the solver's own decisions.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\profile_cuda.ps1 -Tool nsys   # any PowerShell
@@ -189,7 +189,7 @@ powershell -ExecutionPolicy Bypass -File scripts\profile_cuda.ps1 -Tool ncu    #
 build\Release\sa_cuda_bench.exe --decisions --n 2048 --chains 4096
 ```
 
-(`-ExecutionPolicy Bypass` lets that one run use the script under Windows' default policy; it changes no saved setting.) Both need the `build\` that `run.bat` makes; the reports go to `build\profiles\`. The `ncu` run takes one launch early and one late in the run for v1 and v2 at n = 64, 256, 2,048 and 8,192 (lane 0 too at 64 and 256). Its commands have been tried only as far as the permission error, so its export to CSV is untested.
+(`-ExecutionPolicy Bypass` lets that one run use the script under Windows' default policy; it changes no saved setting.) Both need the `build\` that `run.bat` makes; the reports go to `build\profiles\`. The `ncu` run takes one launch early and one late in the run for v1 and v2 at n = 64, 256, 2,048 and 8,192 (lane 0 too at 64 and 256): 20 reports, in a few minutes.
 
 The runs here use the benchmark's instance and schedule at 4,096 chains (16,384 at n = 64). Rates are **GPU kernel** time, taken from runs without the profiler, so they differ a little from the end-to-end tables above.
 
@@ -260,7 +260,7 @@ A chain keeps its rate while the data fits in 48 MB, and loses over 40% when it 
 - Up to 4 chains per SM, a chain goes at nearly the same pace however many others run, so total speed rises almost in step with the number of chains.
 - **DRAM bandwidth is not the limit at n = 8,192.** 140 chains move 606 GB/s, about twice what 70 move (308 GB/s). The full 4,096-chain run, with 140 resident, also reaches about that (600 GB/s).
 - **2,048 → 4,096 (3.4× slower):** going from 560 to 280 resident chains costs 1.55× (701 → 452 Msteps/s, both at n = 2,048). At 8 chains per SM they slow each other, so this is less than 2×. At 280 chains, doubling n then costs 2.16× (452 → 210): twice the work, and each chain 7% slower. So the table outgrowing the L2 (16 → 64 MB) explains little of this step.
-- **4,096 → 8,192 (5.4× slower):** half the resident chains (140 against 280, which costs 1.95× at n = 4,096), twice the work, and each chain 29% slower (6.12 → 4.33 GB/s). With a 256 MB table, more rows must come from DRAM, which would make each chain wait longer. That last step is an inference; Nsight Compute's cache and stall counters can check it.
+- **4,096 → 8,192 (5.4× slower):** half the resident chains (140 against 280, which costs 1.95× at n = 4,096), twice the work, and each chain 29% slower (6.12 → 4.33 GB/s). With a 256 MB table, more rows must come from DRAM, which makes each chain wait longer; the [Nsight Compute counters](#nsight-compute-counters) support this.
 
 **More chains do not help the large sizes.** Kernel Msteps/s with 4 sweeps (a different schedule, so compare only within this table):
 
@@ -294,11 +294,51 @@ The old and new builds were compared by running them in turn. **New ÷ old speed
 - **The gain is at 64–4,096 chains.** At n = 64, and with 16,384 or more chains, the two are within 2%; why the gain disappears there is not known.
 - At n = 8,192, the longest launch in the trace fell from 271 to 154 ms.
 
+### Nsight Compute counters
+
+Each report covers one launch: **early**, starting about 10% into the run, where most swaps are accepted, or **late**, about 85% in, where almost none are. There is one launch per case. Nsight Compute locked the GPU at 2.47 GHz (normal runs reached 2.85 GHz) and, with its default cache setting, flushes the caches before it measures. So compare these times only with each other.
+
+**Early launches** (v1 as it is now):
+
+| n | Kernel | L2 hit rate | L2 bandwidth, % of peak | DRAM bandwidth, % of peak | SMs busy | Warps per SM (most possible) | Stalled warps waiting on global memory | Active threads per warp |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 64 | v1 | 99.8% | 80% | 0.2% | 11% | 7.2 (16) | 73% | 17.9 |
+| 64 | v2 | (almost no L2 use) | 0.2% | 0.2% | 72% | 26 (28) | under 5% | 27.4 |
+| 256 | v1 | 99.9% | 68% | 0.4% | 5% | 1.8 (16) | 76% | 14.9 |
+| 256 | v2 | 99.9% | 71% | 0.8% | 31% | 26.6 (28) | 55% | 30.9 |
+| 2,048 | v1 | 84% | 53% | 60% | 2% | 1.8 (16) | 96% | 23.1 |
+| 2,048 | v2 | 99.7% | 83% | 3.6% | 11% | 7.6 (8) | 76% | 31.4 |
+| 8,192 | v1 | 37% | 26% | 58% | 1% | 1.8 (16) | 94% | 15.7 |
+| 8,192 | v2 | 47% | 17% | 34% | 1% | 1.9 (2) | 89% | 31.4 |
+
+What they say about the explanations above:
+
+- **v1 outgrowing the L2: confirmed.** v1's L2 hit rate falls from 99.9% (n = 256) to 84% (2,048) and 37% (8,192), and its DRAM traffic jumps from under 1% of peak to about 60%. v2 still hits 99.7% at n = 2,048, where its data fits.
+- **v2 at n = 2,048 is near its L2 bandwidth limit** (83% of peak), with 7.6 of 8 possible warps per SM. This fits the finding that going from 4 to 8 chains per SM gains only 1.55×.
+- **DRAM bandwidth does not limit v2 at n = 8,192: confirmed** (34% of peak). Its L2 hit rate is down to 47%, 89% of its stalled warps wait on global memory, and a warp needs 33.7 cycles per instruction issued (16.9 at n = 2,048), with only 1.9 warps per SM. So each chain waits on memory, and few chains are there to overlap the waits.
+- **The shared-memory cap: confirmed** at n = 2,048 and 8,192. It allows 8 and 2 warps per SM (560 and 140 chains), and the GPU reached 7.6 and 1.9. n = 4,096 was not profiled.
+- **v1 leaves the GPU mostly empty at 4,096 chains:** 1.8 warps per SM out of the 16 its 116 registers per thread allow.
+- **At n = 64, v2 is limited by computing:** its SMs are 72% busy and little of its waiting is on memory. v1 mostly waits on global memory, at 80% of L2 bandwidth.
+- **Idle lanes:** at n = 2,048 early, where v1's update dominates, a v1 warp had 23.1 active threads on average, close to the 22.5 counted from the decisions. Over all 20 reports, v1 had 11–28, v2 27–32 and lane 0 14–21. These averages cover all instructions, not only the update.
+
+**Speed in these launches** (the same launch for each kernel; above 1 means the first is faster):
+
+| n | v2 ÷ v1, early | v2 ÷ v1, late | v2 ÷ lane 0, early | v2 ÷ lane 0, late |
+|---:|---:|---:|---:|---:|
+| 64 | 0.75 | 3.7 | 1.2 | 23 |
+| 256 | 2.1 | 5.1 | 0.70 | 9.4 |
+| 2,048 | 4.9 | 6.9 | | |
+| 8,192 | 2.2 | 3.9 | | |
+
+- **n = 64:** v1 is faster early and v2 late, which is how the two come out tied over a whole run.
+- **Speculation can lose early.** At n = 256, lane 0 deciding was 1.4× as fast as speculation in the early launch, and 9× slower in the late one. Early on, most of a speculative pass is thrown away. Using lane 0 early and speculation later might beat both; this has not been tried.
+- **Late v2 launches mostly measure copying at large n.** Every launch copies each chain into shared memory and back: 134 MB per launch at n = 2,048 and 537 MB at 8,192. In these short late launches DRAM moved 118 and 529 MB, so their memory counters are left out here, and the late v2 speed ratios are lower bounds. In a normal 100 ms launch the same copies are only 1–5 GB/s.
+
 ## Limits and what is not done
 
 - The CPU comparison is **single-threaded**. No multi-core CPU backend exists, so these ratios do not say how the GPU compares with all 20 CPU threads.
 - `benchmark_analysis.speedup_table()` compares `t_kernel`. For the GPU platforms that is the GPU kernels only; host setup, allocation and copies are not in it (the whole call is `extra["t_solve_wall"]`). The CPU `t_kernel` includes their setup. With few chains or short runs, compare `t_solve_wall`.
 - v2 runs only up to n = 16,896 on this GPU (one chain's state per block's shared memory). v1 has no such limit.
-- **Nsight Compute** counters are not collected yet ([Profiling](#profiling)). The explanations of the large sizes rest on controlled timings, and the chains-per-block outliers are unexplained.
+- [Nsight Compute counters](#nsight-compute-counters) cover one launch each at n = 64, 256, 2,048 and 8,192. Nothing was profiled at n = 1,024 or 4,096, and the chains-per-block outliers are still unexplained.
 - The **integer** deterministic mode is not built.
 - In v1, a warp waits while any of its lanes runs the O(n) update (SIMT divergence), because each lane is a different chain. In v2 all 32 lanes work on the same chain.
