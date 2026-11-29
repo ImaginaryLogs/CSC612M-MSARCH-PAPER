@@ -27,7 +27,7 @@ The **must-have** priority tier: everything Milestone 2 (Week 10) demos.
 
 - [x] Exhaustive Python check over all 2^16 patterns on a 16-drug instance confirms the QUBO's best pattern is valid and matches the exact-search answer — `tests/test_qubo_exhaustive.py` (real n = 16 and synthetic, k ∈ {3, 5}, penalty multipliers 1.1/2/4; minimizer, energy and tie count vs. `Validator.brute_force()` and `exact_cpu`) *(2026-11-26)*
 - [x] CPU exact search matches the independent oracle's best combination and tie count — `tests/test_module_1.py`
-- [x] Scalar C++, AVX2, and (if ready) CUDA v1 SA make identical decisions for a fixed seed — scalar vs. AVX2 (T7); CUDA not built
+- [x] Scalar C++, AVX2, and (if ready) CUDA v1 SA make identical decisions for a fixed seed — scalar vs. AVX2 (T7); CUDA v1 added 2026-11-29 (`tests/sa_cuda_test.cpp`)
 - [x] Live demo + first timing table — midterm video linked in the README
 
 ## Phase 2 — CUDA + CUDA-Q (Week 11–13, Nov 16 – Dec 6)
@@ -35,13 +35,14 @@ The **must-have** priority tier: everything Milestone 2 (Week 10) demos.
 The **should-have**/**optional** tier, built only once Phase 1's reference exists (SA correctness depends on having something to check against first).
 
 - [x] **Target: Nov 15** — CUDA exact-search kernel, cross-checked against `exact_cpu` — platform `exact_cuda` (`src/exact_cuda.cu`, `module_4_cuda`); same team, energy (bit for bit) and tie count, `tests/test_exact_cuda.py`; 6–12× over `exact_cpu` on 1–77 M teams, see `docs/modules/exact-cuda.md` *(2026-11-26)*
-- [ ] **Target: Nov 22** — CUDA SA v1 (one thread per chain), checked against scalar/AVX2 in deterministic mode
+- [x] **Target: Nov 22** — CUDA SA v1 (one thread per chain), checked against scalar/AVX2 in deterministic mode — platform `cuda` (`src/sa_cuda.cu`), identical decisions to `scalar` and `avx2` including T7 (first 10⁶ decisions of 64 chains); 14–57× one AVX2 thread at the best chain count, see `docs/modules/sa-cuda.md` *(2026-11-30)*
+  - [ ] the proposal's *integer* deterministic mode is not built on any platform; the three annealers agree by doing the same float operations in the same order
 - [x] **Target: Nov 22** — install CUDA-Q; standard QAOA (penalty-encoded `k`-exactly constraint) on `n <= 16`, checked against the exact-search answer
   - [x] Sub-QUBO decomposition (`qaoa_window`): team windows of m qubits, up to n = 64 tested, past the 26-qubit limit — `include/qaoa/decomposition.hpp`, `python/bench_decomposition.py` *(2026-11-26)*
   - [x] Decomposition performance study complete (295 runs, `data/qaoa_decomposition_report.md`, figures `50–52`): random start 75% optimal, greedy start 100%, one full circuit 21%. The CUDA-Q worker leaks memory per circuit, which caused the earlier OOM; long loops now restart it past 2 GiB (`module_interface.recycle_isolated_workers()`) *(2026-11-26)*
 - [ ] **Target: Nov 29** — CUDA SA v2 (warp per chain) + Nsight profiling
 - [x] **Target: Nov 29** — QAOA for `n` up to 24; study the effect of `lambda` on the chosen combination — n = 24 done (one circuit, ~2 min; decomposition, seconds). λ study: `python/qaoa_lambda_study.py`, `data/qaoa_lambda_report.md`, figure `53_qaoa_lambda` (140 runs, both real datasets, k ∈ {2, 3}, λ ∈ {0.5…5}). The exact team does not change across λ ∈ [0.5, 5]. Decomposed QAOA finds it in 100% of runs, one full circuit in 37% (0% at n = 16, k = 3, where only ~0–1% of shots are valid) *(2026-11-26)*
-- [ ] **Target: Nov 29** — large-instance (hundreds–thousands of drugs) speed tests across scalar/AVX2/CUDA
+- [ ] **Target: Nov 29** — large-instance (hundreds–thousands of drugs) speed tests across scalar/AVX2/CUDA — n = 64–2,048 done with `bench/sa_cuda_bench.cpp` (`docs/modules/sa-cuda.md`); still to do: runs through the pipeline and figures
 - [ ] *(stretch, only if everything above lands by Nov 22)* XY-mixer QAOA from a Dicke state — avoids ever producing an invalid combination, but needs a harder circuit
 
 ### Milestone 3 — final submission (Week 13, Nov 30 – Dec 6)

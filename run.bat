@@ -13,7 +13,8 @@ rem WSL 2 -- see docs\setup\cuda-q.md. Rebuilding here checks WSL for nvq++ and 
 rem it is missing, unless the check is skipped.
 rem
 rem First-time setup (done for you when missing) needs Python 3.11+ with the "py"
-rem launcher, Visual Studio with C++ and CMake, and NASM for the AVX2 module.
+rem launcher, Visual Studio with C++ and CMake, NASM for the AVX2 module and, for
+rem platforms "cuda" and "exact_cuda", the CUDA Toolkit (nvcc) and an NVIDIA GPU.
 setlocal
 cd /d "%~dp0"
 set "PY=%CD%\.venv\Scripts\python.exe"
@@ -35,11 +36,11 @@ if defined ARGS goto :pass_through
 cls
 echo AD drug-combination solver
 echo.
-echo   1  Compare scalar vs AVX2 on a random problem
+echo   1  Compare scalar vs AVX2 (and CUDA, if built) on a random problem
 echo   2  Run on the real Alzheimer's data (downloads it the first time)
 echo   3  Speed benchmark tables
 echo   4  Run all tests
-echo   5  Rebuild (after changing C or assembly code)
+echo   5  Rebuild (after changing C, assembly or CUDA code)
 echo   Q  Quit
 echo.
 set "CHOICE="
@@ -58,8 +59,17 @@ set "K=5"
 echo.
 set /p "N=Number of drugs [512]: "
 set /p "K=Drugs to pick [5]: "
+if exist "python\module_4_cuda*.pyd" goto :synthetic_cuda
 echo.
 "%PY%" python\main.py --synthetic %N% --platforms scalar avx2 --k %K% --t0 2.0 --t1 0.02
+goto :done
+
+:synthetic_cuda
+rem The GPU runs every chain at once, so give it many; each CPU runs them one by one.
+set "CHAINS=1024"
+set /p "CHAINS=Chains [1024]: "
+echo.
+"%PY%" python\main.py --synthetic %N% --platforms scalar avx2 cuda --k %K% --chains %CHAINS% --sweeps 200 --t0 2.0 --t1 0.02
 goto :done
 
 :real_data
@@ -71,6 +81,9 @@ goto :done
 if not exist "build\Release\sa_bench.exe" goto :offer_build
 echo.
 build\Release\sa_bench.exe --quick
+if not exist "build\Release\sa_cuda_bench.exe" goto :done
+echo.
+build\Release\sa_cuda_bench.exe --quick
 goto :done
 
 :tests
@@ -86,7 +99,8 @@ echo.
 call :check_cudaq || goto :done
 call :find_cmake
 if not defined CMAKE_BIN goto :no_cmake
-"%CMAKE_BIN%cmake.exe" -S . -B build -DAD_BUILD_PYTHON=ON -DPython_EXECUTABLE="%PY%" || goto :failed
+call :select_generator
+"%CMAKE_BIN%cmake.exe" -S . -B build %GENERATOR% -DAD_BUILD_PYTHON=ON -DPython_EXECUTABLE="%PY%" || goto :failed
 "%CMAKE_BIN%cmake.exe" --build build --config Release || goto :failed
 copy /y build\Release\*.pyd python\ >nul || goto :failed
 echo.
@@ -105,7 +119,8 @@ if /i not "%ANSWER%"=="Y" exit /b 1
 where py >nul 2>nul || goto :no_python
 echo.
 py -3 -m venv .venv || goto :failed
-"%PY%" -m pip install numpy pandas requests networkx pytest pybind11 || goto :failed
+rem The last four are pyproject.toml's "viz" group, which tests\test_visualize.py needs.
+"%PY%" -m pip install numpy pandas requests networkx pytest pybind11 matplotlib plotly scipy "fonttools>=4.50,<4.69" || goto :failed
 goto :rebuild
 
 :offer_build
@@ -130,6 +145,45 @@ echo CUDA-Q (nvq++) was not found in WSL; it is needed for platform "qaoa".
 echo Install it with docs\setup\cuda-q.md, or skip this check:
 echo   run.bat --skip-cudaq     or     set AD_SKIP_CUDAQ=1
 exit /b 1
+
+:select_generator
+rem With a CUDA compiler, build with Ninja inside the Visual Studio environment: CMake's
+rem Visual Studio generator only finds CUDA when CUDA's VS integration is installed.
+rem "Ninja Multi-Config" writes to build\Release\ just like the VS generator does.
+set "GENERATOR="
+set "WANT_GENERATOR=Visual Studio"
+call :find_cuda_toolchain
+if defined VCVARS (
+  set "GENERATOR=-G "Ninja Multi-Config" -DCMAKE_MAKE_PROGRAM="%NINJA%""
+  set "WANT_GENERATOR=Ninja Multi-Config"
+  set "VSCMD_START_DIR=%CD%"
+  rem "<nul": vcvars must not read from run.bat's own input.
+  if not defined VSCMD_VER call "%VCVARS%" <nul >nul
+)
+rem CMake refuses to switch generators in place: clear the old configuration.
+if not exist build\CMakeCache.txt exit /b 0
+findstr /c:"CMAKE_GENERATOR:INTERNAL=%WANT_GENERATOR%" build\CMakeCache.txt >nul && exit /b 0
+echo Reconfiguring build\ for the "%WANT_GENERATOR%" generator.
+del /q build\CMakeCache.txt
+if exist build\CMakeFiles rmdir /s /q build\CMakeFiles
+exit /b 0
+
+:find_cuda_toolchain
+rem Sets VCVARS and NINJA when nvcc and Visual Studio's x64 environment are both present.
+set "VCVARS="
+set "NINJA="
+where nvcc >nul 2>nul || if not exist "%CUDA_PATH%\bin\nvcc.exe" exit /b 0
+set "VSINSTALLER=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
+if not exist "%VSINSTALLER%\vswhere.exe" exit /b 0
+set "VSDIR="
+for /f "usebackq delims=" %%i in (`"%VSINSTALLER%\vswhere.exe" -latest -property installationPath`) do set "VSDIR=%%i"
+if not exist "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" exit /b 0
+if not exist "%VSDIR%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe" exit /b 0
+set "VCVARS=%VSDIR%\VC\Auxiliary\Build\vcvars64.bat"
+set "NINJA=%VSDIR%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe"
+rem vcvars64.bat calls vswhere.exe by name.
+set "PATH=%PATH%;%VSINSTALLER%"
+exit /b 0
 
 :find_cmake
 rem Sets CMAKE_BIN to the folder holding cmake.exe and ctest.exe (with a trailing \):

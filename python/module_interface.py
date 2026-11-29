@@ -24,13 +24,13 @@ class ModuleConfig:
     seed: int = 0
     chains: int = 1
     sweeps: int = 1000
-    T0: float | None = None  ##< start temperature, energy units; required by "scalar" and "avx2", unused by exact search
+    T0: float | None = None  ##< start temperature, energy units; required by "scalar", "avx2" and "cuda", unused by exact search
     T1: float | None = None  ##< end temperature; T0 >= T1 > 0
     trace_steps: int = 0  ##< >0 only for the cross-platform agreement check
     ## Record what happens inside the solve, for python/visualize.py (off for timed runs):
     ## "scalar" adds extra["energy_trace"] (chains x sweeps x [current, best so far]);
     ## "qaoa" adds extra["history"] (<H> per circuit evaluation) and extra["top_samples"].
-    ## "avx2" refuses it; exact search ignores it.
+    ## "avx2" and "cuda" refuse it; exact search ignores it.
     record_process: bool = False
     # "qaoa" only (include/qaoa/solver.hpp QaoaConfig); None = the C++ default.
     qaoa_p: int | None = None  ##< circuit depth (layers), default 1
@@ -73,9 +73,9 @@ class RunResultsMessage:
 
 
 ## Which compiled extension implements each platform. Platforms not listed here have
-#  no native module yet (cuda).
+#  no native module.
 _NATIVE_MODULES = {"exact_cpu": "module_1", "scalar": "module_2", "avx2": "module_2_avx",
-                   "qaoa": "module_3_qaoa", "exact_cuda": "module_4_cuda"}
+                   "qaoa": "module_3_qaoa", "exact_cuda": "module_4_cuda", "cuda": "module_4_cuda"}
 
 
 def _preload_cudaq(name: str) -> None:

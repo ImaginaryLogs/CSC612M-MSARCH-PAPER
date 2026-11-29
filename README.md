@@ -4,7 +4,7 @@
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)](include/module.hpp)
 [![AVX2](https://img.shields.io/badge/AVX2%20(NASM)-built-brightgreen)](docs/modules/sa-avx2.md)
-[![CUDA](https://img.shields.io/badge/CUDA-planned-76B900?logo=nvidia&logoColor=white)](docs/TODO.md)
+[![CUDA](https://img.shields.io/badge/CUDA-exact%20%2B%20SA%20v1-76B900?logo=nvidia&logoColor=white)](docs/modules/sa-cuda.md)
 [![CUDA--Q](https://img.shields.io/badge/CUDA--Q-QAOA%20planned-76B900?logo=nvidia&logoColor=white)](docs/TODO.md)
 [![Build](https://img.shields.io/badge/build-CMake%20%2B%20uv-informational)](CMakeLists.txt)
 [![Status](https://img.shields.io/badge/status-active%20development-yellow)](docs/TODO.md)
@@ -31,7 +31,7 @@ scripts/build_native.sh     # compiles the native solver extension(s); needs nvq
 uv run python/main.py --platforms exact_cpu --k 2 --brute-force-check
 ```
 
-On Windows, double-click `run.bat`. It offers the first-time setup (a `.venv`, then a CMake build that includes the AVX2 module), then a menu: scalar vs AVX2 on a random problem, the real data, the speed benchmark, the tests, and rebuild. `run.bat <options>` passes options straight to `python\main.py`.
+On Windows, double-click `run.bat`. It offers the first-time setup (a `.venv`, then a CMake build that includes the AVX2 module and, when `nvcc` is found, the CUDA ones), then a menu: scalar vs AVX2 (and CUDA) on a random problem, the real data, the speed benchmark, the tests, and rebuild. `run.bat <options>` passes options straight to `python\main.py`.
 
 ## Proposal
 

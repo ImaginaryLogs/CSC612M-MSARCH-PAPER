@@ -21,7 +21,7 @@ class OrchestratorConfig:
     seed: int = 1234
     chains: int = 4
     sweeps: int = 1000
-    T0: float | None = None  ##< start temperature; required by the "scalar" and "avx2" platforms
+    T0: float | None = None  ##< start temperature; required by the "scalar", "avx2" and "cuda" platforms
     T1: float | None = None  ##< end temperature; T0 >= T1 > 0
     brute_force_check: bool = False
     qaoa_p: int | None = None  ##< "qaoa" only; None = module default (see ModuleConfig)

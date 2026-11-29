@@ -1,6 +1,6 @@
 # `exact_cuda` — GPU exact search
 
-Platform `exact_cuda`, extension `module_4_cuda` (`src/exact_cuda.cu` + `src/module_4_cuda.cpp`, header `include/exact_cuda.hpp`). It tries every `k`-combination, like `exact_cpu`, and returns **the same answer bit for bit**: the same best team, the same energy (`==`, not approximately) and the same tie count. `tests/test_exact_cuda.py` checks this on synthetic and real instances, on an all-ties instance, with several launch shapes, and on the global-memory path (n = 150).
+Platform `exact_cuda`, extension `module_4_cuda` (`src/exact_cuda.cu` + `src/module_4_cuda.cpp`, header `include/exact_cuda.hpp`; the same module serves `cuda` annealing, see [`sa-cuda.md`](sa-cuda.md)). It tries every `k`-combination, like `exact_cpu`, and returns **the same answer bit for bit**: the same best team, the same energy (`==`, not approximately) and the same tie count. `tests/test_exact_cuda.py` checks this on synthetic and real instances, on an all-ties instance, with several launch shapes, and on the global-memory path (n = 150).
 
 ## How it works
 
@@ -25,4 +25,4 @@ Platform `exact_cuda`, extension `module_4_cuda` (`src/exact_cuda.cu` + `src/mod
 
 The double-precision sums cost the most here: GeForce cards run FP64 at 1/64 of FP32. They are kept on purpose, for bit-for-bit agreement with the oracle. A faster variant would score teams incrementally (Gray-code-style neighbour updates) or in float with a final double re-score. Neither is built.
 
-Build: `scripts/build_native.sh` builds it whenever CMake finds `nvcc` (`-DAD_BUILD_CUDA=OFF` skips it). `CMAKE_CUDA_ARCHITECTURES` defaults to `native`.
+Build: `scripts/build_native.sh` builds it whenever CMake finds `nvcc` (`-DAD_BUILD_CUDA=OFF` skips it). `CMAKE_CUDA_ARCHITECTURES` defaults to `native`. On Windows, see "Building on Windows" in [`sa-cuda.md`](sa-cuda.md).

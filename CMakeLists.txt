@@ -105,6 +105,61 @@ if(AD_BUILD_AVX2)
   endif()
 endif()
 
+# CUDA backends: exact_cuda (GPU brute force, src/exact_cuda.cu) and sa_cuda (simulated
+# annealing v1, one thread per chain, src/sa_cuda.cu). Built when a CUDA compiler is found.
+# --fmad=false (no fused multiply-add) and --ftz=false (keep denormals) make the GPU's float
+# results bit-identical to the CPU's, so exact_cuda returns exact_cpu's energies and sa_cuda
+# makes sa_scalar's decisions (paper test T7, tests/sa_cuda_test.cpp).
+#
+# On Windows, CMake finds CUDA with the Visual Studio generator only if CUDA's Visual Studio
+# integration is installed; otherwise use a Ninja generator from a VS developer prompt
+# (run.bat does this when nvcc is present).
+option(AD_BUILD_CUDA "Build the CUDA backends (sa_cuda, exact_cuda, module_4_cuda)" ON)
+if(AD_BUILD_CUDA)
+  # CUDA 13.x's front end crashes on Visual Studio 2026 headers unless told to accept them.
+  if(MSVC AND MSVC_VERSION GREATER_EQUAL 1950 AND "$ENV{CUDAFLAGS}" STREQUAL "")
+    set(ENV{CUDAFLAGS} "-allow-unsupported-compiler -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH")
+  endif()
+  include(CheckLanguage)
+  check_language(CUDA)
+endif()
+if(AD_BUILD_CUDA AND CMAKE_CUDA_COMPILER)
+  if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
+    set(CMAKE_CUDA_ARCHITECTURES native)
+  endif()
+  enable_language(CUDA)
+  find_package(CUDAToolkit REQUIRED)
+  add_library(exact_cuda STATIC src/exact_cuda.cu)
+  add_library(sa_cuda STATIC src/sa_cuda.cu)
+  foreach(target exact_cuda sa_cuda)
+    target_include_directories(${target} PUBLIC include)
+    set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE ON CUDA_STANDARD 17)
+    target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CUDA>:--fmad=false;--ftz=false>")
+    target_link_libraries(${target} PUBLIC CUDA::cudart_static)
+  endforeach()
+  target_link_libraries(sa_cuda PUBLIC sa_scalar) # shared types and sa_status_message
+
+  add_executable(sa_cuda_test tests/sa_cuda_test.cpp)
+  target_link_libraries(sa_cuda_test PRIVATE sa_cuda)
+  if(AD_BUILD_AVX2)
+    target_link_libraries(sa_cuda_test PRIVATE sa_avx2)
+    target_compile_definitions(sa_cuda_test PRIVATE SA_TEST_HAVE_AVX2)
+  endif()
+  add_test(NAME sa_cuda_test COMMAND sa_cuda_test)
+  set_tests_properties(sa_cuda_test PROPERTIES SKIP_RETURN_CODE 77) # no CUDA device
+
+  # sa_cuda_bench: CUDA throughput against the CPU annealers over a range of chain counts.
+  add_executable(sa_cuda_bench bench/sa_cuda_bench.cpp)
+  target_link_libraries(sa_cuda_bench PRIVATE sa_cuda)
+  if(AD_BUILD_AVX2)
+    target_link_libraries(sa_cuda_bench PRIVATE sa_avx2)
+    target_compile_definitions(sa_cuda_bench PRIVATE SA_BENCH_HAVE_AVX2)
+  endif()
+else()
+  message(STATUS "CUDA backends skipped: no CUDA compiler found (on Windows without CUDA's "
+                 "Visual Studio integration, use a Ninja generator; run.bat does)")
+endif()
+
 if(AD_BUILD_PYTHON)
   find_package(Python COMPONENTS Interpreter Development REQUIRED)
 
@@ -144,28 +199,12 @@ if(AD_BUILD_PYTHON)
     list(APPEND ad_python_modules module_2_avx)
   endif()
 
-  # module_4_cuda: platform "exact_cuda" (src/exact_cuda.cu). Built when a CUDA compiler
-  # is found; elsewhere the platform reports that it is not built. --fmad=false keeps every
-  # team energy bit-identical to exact_cpu's (no fused multiply-add).
-  include(CheckLanguage)
-  check_language(CUDA)
-  option(AD_BUILD_CUDA "Build the CUDA backends (module_4_cuda)" ON)
-  if(AD_BUILD_CUDA AND CMAKE_CUDA_COMPILER)
-    if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
-      set(CMAKE_CUDA_ARCHITECTURES native)
-    endif()
-    enable_language(CUDA)
-    find_package(CUDAToolkit REQUIRED)
-    add_library(exact_cuda STATIC src/exact_cuda.cu)
-    target_include_directories(exact_cuda PUBLIC include)
-    set_target_properties(exact_cuda PROPERTIES POSITION_INDEPENDENT_CODE ON CUDA_STANDARD 17)
-    target_compile_options(exact_cuda PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--fmad=false>)
-    target_link_libraries(exact_cuda PUBLIC CUDA::cudart_static)
+  # module_4_cuda: platforms "exact_cuda" (src/exact_cuda.cu) and "cuda" (src/sa_cuda.cu),
+  # built above when a CUDA compiler is found; elsewhere they report that they are not built.
+  if(TARGET sa_cuda)
     pybind11_add_module(module_4_cuda src/module_4_cuda.cpp)
-    target_link_libraries(module_4_cuda PRIVATE exact_cuda)
+    target_link_libraries(module_4_cuda PRIVATE exact_cuda sa_cuda)
     list(APPEND ad_python_modules module_4_cuda)
-  else()
-    message(STATUS "CUDA backends (module_4_cuda) skipped: no CUDA compiler found")
   endif()
 
   # A MinGW-built extension must not depend on MinGW runtime DLLs that the Python

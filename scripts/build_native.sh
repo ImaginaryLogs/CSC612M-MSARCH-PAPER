@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the native pybind11 extension(s) under src/ (module_1, the exact_cpu
 # brute-force oracle; module_2, the scalar SA; module_2_avx, the AVX2 SA; module_4_cuda,
-# the exact_cuda GPU search, when nvcc is found) and drops the
+# the exact_cuda GPU search and cuda GPU SA, when nvcc is found) and drops the
 # compiled modules next to python/main.py so `import module_1` etc. work for
 # `uv run python/main.py`.
 #
@@ -70,7 +70,7 @@ for name in module_1 module_2 module_2_avx module_4_cuda; do
     fi
     if [[ "$name" == module_4_cuda ]]; then
       echo "note: module_4_cuda was not built (no CUDA compiler found);" \
-        "platform 'exact_cuda' is unavailable" >&2
+        "platforms 'exact_cuda' and 'cuda' are unavailable" >&2
       continue
     fi
     echo "build succeeded but ${name} (.so/.pyd) was not found under build/" >&2

@@ -25,9 +25,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--chains", type=int, default=4)
     parser.add_argument("--sweeps", type=int, default=1000)
     parser.add_argument("--t0", type=float, default=None,
-                         help="start temperature in energy units (required for scalar and avx2 SA)")
+                         help="start temperature in energy units (required for scalar, avx2 and cuda SA)")
     parser.add_argument("--t1", type=float, default=None,
-                         help="end temperature in energy units (required for scalar and avx2 SA)")
+                         help="end temperature in energy units (required for scalar, avx2 and cuda SA)")
     parser.add_argument("--qaoa-p", type=int, default=None, metavar="P",
                          help="QAOA circuit depth (layers); default 1")
     parser.add_argument("--penalty-mult", type=float, default=None,
