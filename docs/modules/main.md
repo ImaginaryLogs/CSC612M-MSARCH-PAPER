@@ -14,4 +14,4 @@ uv run python/main.py --synthetic 512 --platforms scalar avx2 --k 5 --t0 2.0 --t
 
 On Windows, `run.bat` in the repository root wraps all of this in a menu, and `run.bat <options>` passes the options to `main.py` unchanged.
 
-Always pass `--platforms`: the default list includes `cuda` (needs a CUDA build) and `qaoa` (needs CUDA-Q, built from WSL or Linux). `scalar`, `avx2` and `cuda` need `--t0`/`--t1`. `cuda` runs every chain at once on the GPU, so give it many (`--chains 4096`); with a handful of chains it is far slower than the CPU. `exact_cpu` and `--brute-force-check` try every k-combination, so keep them to small N.
+Always pass `--platforms`: the default list includes `cuda` (needs a CUDA build) and `qaoa` (needs CUDA-Q, built from WSL or Linux). `scalar`, `avx2`, `cuda` and `cuda_v2` need `--t0`/`--t1`. The GPU platforms run every chain at once, so give them many (`--chains 4096`); with a handful of chains they are far slower than the CPU. `exact_cpu` and `--brute-force-check` try every k-combination, so keep them to small N.

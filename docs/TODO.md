@@ -40,9 +40,10 @@ The **should-have**/**optional** tier, built only once Phase 1's reference exist
 - [x] **Target: Nov 22** — install CUDA-Q; standard QAOA (penalty-encoded `k`-exactly constraint) on `n <= 16`, checked against the exact-search answer
   - [x] Sub-QUBO decomposition (`qaoa_window`): team windows of m qubits, up to n = 64 tested, past the 26-qubit limit — `include/qaoa/decomposition.hpp`, `python/bench_decomposition.py` *(2026-11-26)*
   - [x] Decomposition performance study complete (295 runs, `data/qaoa_decomposition_report.md`, figures `50–52`): random start 75% optimal, greedy start 100%, one full circuit 21%. The CUDA-Q worker leaks memory per circuit, which caused the earlier OOM; long loops now restart it past 2 GiB (`module_interface.recycle_isolated_workers()`) *(2026-11-26)*
-- [ ] **Target: Nov 29** — CUDA SA v2 (warp per chain) + Nsight profiling
+- [x] **Target: Nov 29** — CUDA SA v2 (warp per chain) — platform `cuda_v2` (`src/sa_cuda_v2.cu`); identical decisions to `scalar`, `avx2` and `cuda` including T7; at least as fast as v1 at every n and chain count measured (n = 64–8,192), see `docs/modules/sa-cuda.md` *(2026-11-30)*
+- [ ] Nsight profiling of v1 and v2
 - [x] **Target: Nov 29** — QAOA for `n` up to 24; study the effect of `lambda` on the chosen combination — n = 24 done (one circuit, ~2 min; decomposition, seconds). λ study: `python/qaoa_lambda_study.py`, `data/qaoa_lambda_report.md`, figure `53_qaoa_lambda` (140 runs, both real datasets, k ∈ {2, 3}, λ ∈ {0.5…5}). The exact team does not change across λ ∈ [0.5, 5]. Decomposed QAOA finds it in 100% of runs, one full circuit in 37% (0% at n = 16, k = 3, where only ~0–1% of shots are valid) *(2026-11-26)*
-- [ ] **Target: Nov 29** — large-instance (hundreds–thousands of drugs) speed tests across scalar/AVX2/CUDA — n = 64–2,048 done with `bench/sa_cuda_bench.cpp` (`docs/modules/sa-cuda.md`); still to do: runs through the pipeline and figures
+- [ ] **Target: Nov 29** — large-instance (hundreds–thousands of drugs) speed tests across scalar/AVX2/CUDA — n = 64–8,192 for AVX2, CUDA v1 and v2 done with `bench/sa_cuda_bench.cpp` (`docs/modules/sa-cuda.md`); still to do: runs through the pipeline and figures
 - [ ] *(stretch, only if everything above lands by Nov 22)* XY-mixer QAOA from a Dicke state — avoids ever producing an invalid combination, but needs a harder circuit
 
 ### Milestone 3 — final submission (Week 13, Nov 30 – Dec 6)

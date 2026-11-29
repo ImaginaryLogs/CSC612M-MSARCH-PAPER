@@ -1,12 +1,15 @@
 /*
- * sa_cuda_test.cpp -- standalone checks for CUDA simulated annealing v1 (src/sa_cuda.cu).
- * No Python needed. Built and registered with ctest by CMakeLists.txt when CUDA is found.
+ * sa_cuda_test.cpp -- standalone checks for CUDA simulated annealing, v1 (one thread per
+ * chain, src/sa_cuda.cu) and v2 (one warp per chain, src/sa_cuda_v2.cu). No Python
+ * needed. Built and registered with ctest by CMakeLists.txt when CUDA is found.
  *
- * The CUDA solver is checked decision for decision against sa_scalar.c and, when the AVX2
- * backend is built (SA_TEST_HAVE_AVX2), against it too (paper test T7): same trace, same
- * best team, same energy, same counters. It also checks that how a run is split into
- * kernel launches changes nothing, and runs T7 as the proposal states it: the first
- * million decisions of 64 chains.
+ * Every GPU kernel -- v1, v2, and v2 with lane 0 deciding (v2_speculate off) -- is
+ * checked decision for decision against sa_scalar.c and, when the AVX2 backend is built
+ * (SA_TEST_HAVE_AVX2), against it too, and both v2 kernels also against v1 (paper test
+ * T7): same trace, same best team, same energy, same counters. It also checks that how a
+ * run is split into kernel launches, and how many chains share a v2 block, change
+ * nothing, and runs T7 as the proposal states it: the first million decisions of 64
+ * chains.
  *
  * Exits 77 (ctest "skipped") when there is no CUDA device.
  */
@@ -20,6 +23,7 @@
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -29,11 +33,26 @@ static int failures = 0;
     do {                                                        \
         if (!(condition)) {                                     \
             failures++;                                         \
-            printf("  FAIL line %d: ", __LINE__);               \
-            printf(__VA_ARGS__);                                \
-            printf("\n");                                       \
+            if (failures <= 40) {                               \
+                printf("  FAIL line %d: ", __LINE__);           \
+                printf(__VA_ARGS__);                            \
+                printf("\n");                                   \
+            }                                                   \
         }                                                       \
     } while (0)
+
+/* ---- the GPU kernels under test ---------------------------------------- */
+
+struct Backend {
+    const char *name;
+    bool v2;
+    bool speculate;
+};
+static const Backend kBackends[] = {
+    {"v1", false, true},
+    {"v2", true, true},
+    {"v2 lane-0", true, false},
+};
 
 /* ---- helpers ----------------------------------------------------------- */
 
@@ -86,72 +105,114 @@ struct Run {
 
 typedef SaStatus (*CpuSolve)(const SaProblem *, const SaSettings *, SaResult *, uint8_t *);
 
-static Run run_cpu(CpuSolve solve, const SaProblem &p, const SaSettings &s)
+static Run prepare_run(const SaProblem &p, const SaSettings &s)
 {
     Run r;
+    r.status = SA_OK;
     r.best.assign((size_t)p.k + 1, -1);
-    r.result = SaResult{r.best.data(), 0, 0, 0};
+    r.result = SaResult{nullptr, 0, 0, 0};
     r.trace.assign((size_t)s.chains * s.trace_steps + 1, 2);
+    return r;
+}
+
+static Run run_cpu(CpuSolve solve, const SaProblem &p, const SaSettings &s)
+{
+    Run r = prepare_run(p, s);
+    r.result.best = r.best.data();
     r.status = solve(&p, &s, &r.result, s.trace_steps ? r.trace.data() : nullptr);
     return r;
 }
 
-static Run run_gpu(const SaProblem &p, const SaSettings &s, const SaCudaOptions *options = nullptr,
-                   SaCudaStats *stats = nullptr)
+static Run run_gpu(const Backend &b, const SaProblem &p, const SaSettings &s,
+                   SaCudaOptions options = SaCudaOptions{}, SaCudaStats *stats = nullptr)
 {
-    Run r;
-    r.best.assign((size_t)p.k + 1, -1);
-    r.result = SaResult{r.best.data(), 0, 0, 0};
-    r.trace.assign((size_t)s.chains * s.trace_steps + 1, 2);
-    r.status = sa_cuda_solve(&p, &s, &r.result, s.trace_steps ? r.trace.data() : nullptr, options, stats);
+    options.v2_speculate = b.speculate;
+    Run r = prepare_run(p, s);
+    r.result.best = r.best.data();
+    uint8_t *trace = s.trace_steps ? r.trace.data() : nullptr;
+    r.status = b.v2 ? sa_cuda_v2_solve(&p, &s, &r.result, trace, &options, stats)
+                    : sa_cuda_solve(&p, &s, &r.result, trace, &options, stats);
     return r;
 }
 
 /* Identical decisions and identical results; reports the first differing decision. */
-static bool same(const Run &a, const Run &b, int k, const SaSettings &s, const char *label)
+static bool same(const Run &a, const Run &b, int k, const SaSettings &s, const std::string &label)
 {
     const int before = failures;
-    CHECK(a.status == SA_OK && b.status == SA_OK, "%s: status %d vs %d", label, a.status, b.status);
+    CHECK(a.status == SA_OK && b.status == SA_OK, "%s: status %d vs %d", label.c_str(), a.status, b.status);
     if (a.status != SA_OK || b.status != SA_OK) return false;
     if (s.trace_steps) {
         const size_t bytes = (size_t)s.chains * s.trace_steps;
         if (memcmp(a.trace.data(), b.trace.data(), bytes) != 0) {
             size_t t = 0;
             while (a.trace[t] == b.trace[t]) t++;
-            CHECK(0, "%s: first different decision at chain %d step %d (%d vs %d)", label,
+            CHECK(0, "%s: first different decision at chain %d step %d (%d vs %d)", label.c_str(),
                   (int)(t / s.trace_steps), (int)(t % s.trace_steps), a.trace[t], b.trace[t]);
         }
     }
-    CHECK(a.result.accepts == b.result.accepts, "%s: accepts %lld vs %lld", label, a.result.accepts,
-          b.result.accepts);
-    CHECK(a.result.proposals == b.result.proposals, "%s: proposals %lld vs %lld", label,
+    CHECK(a.result.accepts == b.result.accepts, "%s: accepts %lld vs %lld", label.c_str(),
+          a.result.accepts, b.result.accepts);
+    CHECK(a.result.proposals == b.result.proposals, "%s: proposals %lld vs %lld", label.c_str(),
           a.result.proposals, b.result.proposals);
-    CHECK(a.result.e_best == b.result.e_best, "%s: e_best %.17g vs %.17g", label, a.result.e_best,
-          b.result.e_best);
+    CHECK(a.result.e_best == b.result.e_best, "%s: e_best %.17g vs %.17g", label.c_str(),
+          a.result.e_best, b.result.e_best);
     CHECK(k == 0 || memcmp(a.best.data(), b.best.data(), (size_t)k * sizeof(int)) == 0,
-          "%s: different best teams", label);
+          "%s: different best teams", label.c_str());
     return failures == before;
 }
 
-/* The GPU run against the scalar run (and the AVX2 run when built). */
-static bool matches_cpu(const Instance &in, SaSettings s, const char *label,
-                        const SaCudaOptions *options = nullptr)
+/* The CPU runs every GPU kernel is compared with, and v1 for the v2 kernels. */
+struct References {
+    Run scalar, v1;
+#ifdef SA_TEST_HAVE_AVX2
+    Run avx2;
+    bool has_avx2 = false;
+#endif
+};
+
+static References references(const SaProblem &p, const SaSettings &s)
+{
+    References r;
+    r.scalar = run_cpu(sa_scalar_solve, p, s);
+    r.v1 = run_gpu(kBackends[0], p, s);
+#ifdef SA_TEST_HAVE_AVX2
+    r.has_avx2 = sa_avx2_supported() != 0;
+    if (r.has_avx2) r.avx2 = run_cpu(sa_avx2_solve, p, s);
+#endif
+    return r;
+}
+
+static bool matches(const References &ref, const Backend &b, const Run &gpu, int k,
+                    const SaSettings &s, const std::string &label)
+{
+    const std::string at = label + " [" + b.name + "]";
+    bool ok = same(ref.scalar, gpu, k, s, at + " vs scalar");
+#ifdef SA_TEST_HAVE_AVX2
+    if (ref.has_avx2) ok = same(ref.avx2, gpu, k, s, at + " vs avx2") && ok;
+#endif
+    if (b.v2) ok = same(ref.v1, gpu, k, s, at + " vs v1") && ok;
+    return ok;
+}
+
+static SaSettings with_full_trace(SaSettings s, int n)
 {
     if (s.trace_steps == 0) {
-        const long long steps = (long long)s.sweeps * in.n;
+        const long long steps = (long long)s.sweeps * n;
         s.trace_steps = (int)(steps < 2000000 ? steps : 2000000);
     }
+    return s;
+}
+
+/* Every GPU kernel against the references. Returns true if all are identical. */
+static bool all_kernels_match(const Instance &in, SaSettings s, const std::string &label,
+                              const SaCudaOptions &options = SaCudaOptions{})
+{
+    s = with_full_trace(s, in.n);
     const SaProblem p = in.problem();
-    const Run scalar = run_cpu(sa_scalar_solve, p, s);
-    const Run gpu = run_gpu(p, s, options);
-    bool ok = same(scalar, gpu, in.k, s, label);
-#ifdef SA_TEST_HAVE_AVX2
-    if (sa_avx2_supported()) {
-        const Run avx2 = run_cpu(sa_avx2_solve, p, s);
-        const std::string with = std::string(label) + " [avx2 vs cuda]";
-        ok = same(avx2, gpu, in.k, s, with.c_str()) && ok;
-    }
-#endif
+    const References ref = references(p, s);
+    bool ok = true;
+    for (const Backend &b : kBackends)
+        ok = matches(ref, b, run_gpu(b, p, s, options), in.k, s, label) && ok;
     return ok;
 }
 
@@ -197,10 +258,12 @@ static void test_sideways_moves_accepted()
     s.chains = 2;
     s.sweeps = 20;
     s.t0 = s.t1 = 1e-44;
-    const Run r = run_gpu(in.problem(), s);
-    CHECK(r.status == SA_OK, "solve failed");
-    CHECK(r.result.accepts == r.result.proposals, "accepted %lld of %lld sideways moves",
-          r.result.accepts, r.result.proposals);
+    for (const Backend &b : kBackends) {
+        const Run r = run_gpu(b, in.problem(), s);
+        CHECK(r.status == SA_OK, "%s: solve failed", b.name);
+        CHECK(r.result.accepts == r.result.proposals, "%s: accepted %lld of %lld sideways moves", b.name,
+              r.result.accepts, r.result.proposals);
+    }
 }
 
 static void test_toy_example()
@@ -210,21 +273,21 @@ static void test_toy_example()
     const float P[16] = {0.0f, 0.9f, 0.15f, 0.0f, 0.9f, 0.0f, 0.2f, 0.1f,
                          0.15f, 0.2f, 0.0f, 0.0f, 0.0f, 0.1f, 0.0f, 0.0f};
     const SaProblem p = {4, 2, 1.0, w, P};
-    const Run r = run_gpu(p, default_settings());
-    CHECK(r.status == SA_OK, "status: %s", sa_status_message(r.status));
-    CHECK(std::fabs(r.result.e_best - (-1.4)) < 1e-3, "energy %f", r.result.e_best);
-    CHECK((r.best[0] == 0 && r.best[1] == 3) || (r.best[0] == 3 && r.best[1] == 0), "team {%d,%d}",
-          r.best[0], r.best[1]);
-    printf("  best {%d,%d}  E=%.4f  accepts=%lld/%lld\n", r.best[0], r.best[1], r.result.e_best,
-           r.result.accepts, r.result.proposals);
+    for (const Backend &b : kBackends) {
+        const Run r = run_gpu(b, p, default_settings());
+        CHECK(r.status == SA_OK, "%s: status %s", b.name, sa_status_message(r.status));
+        CHECK(std::fabs(r.result.e_best - (-1.4)) < 1e-3, "%s: energy %f", b.name, r.result.e_best);
+        CHECK((r.best[0] == 0 && r.best[1] == 3) || (r.best[0] == 3 && r.best[1] == 0), "%s: team {%d,%d}",
+              b.name, r.best[0], r.best[1]);
+    }
 }
 
-static void test_matches_scalar_and_avx2()
+static void test_t7_configurations()
 {
 #ifdef SA_TEST_HAVE_AVX2
-    printf("same decisions as scalar and AVX2 (T7)\n");
+    printf("same decisions as scalar, AVX2 and v1 (T7), every kernel\n");
 #else
-    printf("same decisions as scalar (T7; AVX2 not built)\n");
+    printf("same decisions as scalar and v1 (T7; AVX2 not built), every kernel\n");
 #endif
     /* The sizes of the AVX2 test: tiny, around 8 and 32, and n - k = 1 / k = 1. */
     const int cases[][2] = {{2, 1},  {3, 1},   {3, 2},  {4, 2},   {5, 4},  {8, 3},    {9, 4},
@@ -246,30 +309,72 @@ static void test_matches_scalar_and_avx2()
             char label[96];
             snprintf(label, sizeof label, "n=%d k=%d lambda=%.1f seed=%llu T=%g..%g", c[0], c[1],
                      lambdas[x], (unsigned long long)s.seed, s.t0, s.t1);
-            passed += matches_cpu(in, s, label);
+            passed += all_kernels_match(in, s, label);
             total++;
         }
     }
-    printf("  %d of %d configurations identical\n", passed, total);
+    printf("  %d of %d configurations identical on all %d kernels\n", passed, total,
+           (int)(sizeof kBackends / sizeof kBackends[0]));
 }
 
-/* One thread per chain, 256 threads per block: chain counts on both sides of a warp and
-   a block boundary, which also exercises the interleaved chain-state layout. */
+/* v1 packs 32 chains per block and v2 4: chain counts on both sides of warp and block
+   boundaries of both. */
 static void test_chain_counts()
 {
     printf("chain counts across warp and block boundaries\n");
-    const int counts[] = {1, 31, 32, 33, 255, 256, 257, 700};
+    const int counts[] = {1, 3, 4, 5, 31, 32, 33, 127, 128, 129, 255, 256, 257, 700};
     int passed = 0;
     for (int chains : counts) {
         const Instance in = random_instance(50, 6, 1.0);
         SaSettings s = default_settings();
         s.chains = chains;
         s.sweeps = 40;
-        char label[64];
-        snprintf(label, sizeof label, "chains=%d", chains);
-        passed += matches_cpu(in, s, label);
+        passed += all_kernels_match(in, s, "chains=" + std::to_string(chains));
     }
     printf("  %d of %d chain counts identical\n", passed, (int)(sizeof counts / sizeof counts[0]));
+}
+
+/* v2's update hands each lane every 32nd group of 4 drugs, four at a time: sizes around
+   the group, warp (128 drugs) and unrolled (512 drugs) boundaries. */
+static void test_v2_update_boundaries()
+{
+    printf("sizes around the warp-wide update's boundaries\n");
+    const int sizes[] = {5,   31,  32,  33,  63,  64,  65,  125, 127,  128,  129,
+                         255, 256, 257, 511, 512, 513, 515, 640, 1023, 1025, 2048};
+    int passed = 0;
+    for (int n : sizes) {
+        const Instance in = random_instance(n, n > 8 ? 7 : 3, 1.0);
+        SaSettings s = default_settings();
+        s.chains = 6;
+        s.sweeps = n > 600 ? 4 : 30;
+        passed += all_kernels_match(in, s, "n=" + std::to_string(n));
+    }
+    printf("  %d of %d sizes identical\n", passed, (int)(sizeof sizes / sizeof sizes[0]));
+}
+
+/* How many chains share a v2 block (and its shared memory) must not change anything. */
+static void test_v2_chains_per_block()
+{
+    printf("v2: chains per block change nothing\n");
+    const Instance in = random_instance(300, 9, 1.0);
+    SaSettings s = with_full_trace(default_settings(), in.n);
+    s.chains = 37;
+    s.sweeps = 20;
+    s.trace_steps = s.sweeps * in.n;
+    const Run scalar = run_cpu(sa_scalar_solve, in.problem(), s);
+    for (int per_block : {1, 2, 3, 4, 5, 8, 32}) {
+        for (const Backend &b : kBackends) {
+            if (!b.v2) continue;
+            SaCudaOptions options;
+            options.v2_chains_per_block = per_block;
+            SaCudaStats stats;
+            const Run gpu = run_gpu(b, in.problem(), s, options, &stats);
+            same(scalar, gpu, in.k, s, std::string(b.name) + " with " + std::to_string(per_block) +
+                                           " chains per block");
+            CHECK(stats.chains_per_block <= per_block && stats.chains_per_block >= 1,
+                  "asked for %d chains per block, got %d", per_block, stats.chains_per_block);
+        }
+    }
 }
 
 /* How the run is split into launches must not change anything: one proposal per launch,
@@ -284,17 +389,19 @@ static void test_launch_splitting()
     s.trace_steps = s.sweeps * in.n;
     const long long caps[] = {1, 7, 22, 23, 24, 100, 1000000};
     const Run scalar = run_cpu(sa_scalar_solve, in.problem(), s);
-    for (long long cap : caps) {
-        SaCudaOptions options;
-        options.max_steps_per_launch = cap;
-        options.target_launch_seconds = 1.0; /* let the cap decide */
-        SaCudaStats stats;
-        const Run gpu = run_gpu(in.problem(), s, &options, &stats);
-        char label[64];
-        snprintf(label, sizeof label, "max %lld steps per launch (%d launches)", cap, stats.launches);
-        same(scalar, gpu, in.k, s, label);
-        const long long total = (long long)s.sweeps * in.n;
-        CHECK(cap >= total || stats.launches >= total / cap, "%s: too few launches", label);
+    for (const Backend &b : kBackends) {
+        for (long long cap : caps) {
+            SaCudaOptions options;
+            options.max_steps_per_launch = cap;
+            options.target_launch_seconds = 1.0; /* let the cap decide */
+            SaCudaStats stats;
+            const Run gpu = run_gpu(b, in.problem(), s, options, &stats);
+            const std::string label = std::string(b.name) + ", max " + std::to_string(cap) +
+                                      " steps per launch (" + std::to_string(stats.launches) + " launches)";
+            same(scalar, gpu, in.k, s, label);
+            const long long total = (long long)s.sweeps * in.n;
+            CHECK(cap >= total || stats.launches >= total / cap, "%s: too few launches", label.c_str());
+        }
     }
 }
 
@@ -305,11 +412,11 @@ static void test_long_runs()
     SaSettings s = default_settings();
     s.chains = 4;
     s.sweeps = 3000;
-    matches_cpu(random_instance(40, 6, 1.0), s, "n=40 k=6 long");
+    all_kernels_match(random_instance(40, 6, 1.0), s, "n=40 k=6 long");
     s.sweeps = 400;
     s.t0 = 4.0;
     s.t1 = 0.5;
-    matches_cpu(random_instance(300, 20, 1.0), s, "n=300 k=20 hot");
+    all_kernels_match(random_instance(300, 20, 1.0), s, "n=300 k=20 hot");
 }
 
 /* T7 as the proposal states it: the first 10^6 decisions of chains 0..63. */
@@ -322,19 +429,35 @@ static void test_t7_million_decisions()
     s.chains = 64;
     s.sweeps = 10000; /* 10000 * 100 = 10^6 proposals per chain */
     s.trace_steps = 1000000;
-    SaCudaStats stats;
     const SaProblem p = in.problem();
-    const Run scalar = run_cpu(sa_scalar_solve, p, s);
-    const Run gpu = run_gpu(p, s, nullptr, &stats);
-    const bool ok = same(scalar, gpu, in.k, s, "T7 scalar vs cuda");
-#ifdef SA_TEST_HAVE_AVX2
-    if (sa_avx2_supported()) {
-        const Run avx2 = run_cpu(sa_avx2_solve, p, s);
-        same(avx2, gpu, in.k, s, "T7 avx2 vs cuda");
+    const References ref = references(p, s);
+    for (const Backend &b : kBackends) {
+        SaCudaStats stats;
+        const Run gpu = run_gpu(b, p, s, SaCudaOptions{}, &stats);
+        const bool ok = matches(ref, b, gpu, in.k, s, "T7");
+        printf("  %-9s %s: %lld accepts in 64,000,000 proposals, %d launches, GPU kernel %.2f s\n",
+               b.name, ok ? "identical" : "DIFFERENT", gpu.result.accepts, stats.launches, stats.t_kernel);
     }
-#endif
-    printf("  %s: %lld accepts in 64,000,000 proposals, %d launches, GPU kernel %.2f s\n",
-           ok ? "identical" : "DIFFERENT", gpu.result.accepts, stats.launches, stats.t_kernel);
+}
+
+/* A chain too big for a block's shared memory is refused before any work is done. */
+static void test_v2_size_limit()
+{
+    const int max_n = sa_cuda_v2_max_n();
+    printf("v2 size limit (n <= %d on this GPU)\n", max_n);
+    CHECK(max_n >= 2048, "v2 must handle the proposal's sizes, max n = %d", max_n);
+    const float dummy = 0.0f; /* never read: the size is checked first */
+    const SaProblem too_big = {max_n + 1, 3, 1.0, &dummy, &dummy};
+    const SaSettings s = default_settings();
+    int best[3];
+    SaResult result = {best, 0, 0, 0};
+    bool refused = false;
+    try {
+        sa_cuda_v2_solve(&too_big, &s, &result, nullptr);
+    } catch (const std::invalid_argument &) {
+        refused = true;
+    }
+    CHECK(refused, "n = %d should be refused", max_n + 1);
 }
 
 /* The same results for k = 0 / k = n / n = 0 (including the order of the all-drug team),
@@ -355,10 +478,11 @@ static void test_edge_cases()
         s.chains = 5;
         s.sweeps = 20;
         const Run a = run_cpu(sa_scalar_solve, p, s);
-        const Run b = run_gpu(p, s);
-        char label[64];
-        snprintf(label, sizeof label, "edge n=%d k=%d", p.n, p.k);
-        same(a, b, p.k, s, label);
+        for (const Backend &b : kBackends) {
+            char label[64];
+            snprintf(label, sizeof label, "edge n=%d k=%d [%s]", p.n, p.k, b.name);
+            same(a, run_gpu(b, p, s), p.k, s, label);
+        }
     }
 
     struct Bad { const char *what; SaProblem p; SaSettings s; };
@@ -379,10 +503,12 @@ static void test_edge_cases()
     s = settings; s.t0 = 1e300; add("temperature too large", {3, 1, 1.0, w, P}, s);
     for (const Bad &b : bad) {
         int best[3];
-        SaResult ra = {best, 0, 0, 0}, rb = {best, 0, 0, 0};
+        SaResult ra = {best, 0, 0, 0}, rb = {best, 0, 0, 0}, rc = {best, 0, 0, 0};
         const SaStatus expect = sa_scalar_solve(&b.p, &b.s, &ra, nullptr);
-        const SaStatus got = sa_cuda_solve(&b.p, &b.s, &rb, nullptr);
-        CHECK(expect != SA_OK && got == expect, "%s: scalar %d, cuda %d", b.what, expect, got);
+        const SaStatus v1 = sa_cuda_solve(&b.p, &b.s, &rb, nullptr);
+        const SaStatus v2 = sa_cuda_v2_solve(&b.p, &b.s, &rc, nullptr);
+        CHECK(expect != SA_OK && v1 == expect && v2 == expect, "%s: scalar %d, v1 %d, v2 %d", b.what,
+              expect, v1, v2);
     }
 }
 
@@ -394,19 +520,20 @@ int main()
         return 77;
     }
     printf("device: %s\n", device.c_str());
-    try {
-        test_philox_on_gpu();
-        test_sideways_moves_accepted();
-        test_toy_example();
-        test_matches_scalar_and_avx2();
-        test_chain_counts();
-        test_launch_splitting();
-        test_long_runs();
-        test_t7_million_decisions();
-        test_edge_cases();
-    } catch (const std::exception &e) {
-        printf("  FAIL: exception: %s\n", e.what());
-        failures++;
+    void (*const tests[])() = {test_philox_on_gpu,         test_sideways_moves_accepted,
+                               test_toy_example,           test_t7_configurations,
+                               test_chain_counts,          test_v2_update_boundaries,
+                               test_v2_chains_per_block,   test_launch_splitting,
+                               test_long_runs,             test_t7_million_decisions,
+                               test_v2_size_limit,         test_edge_cases};
+    for (const auto test : tests) {
+        try {
+            test();
+        } catch (const std::exception &e) {
+            printf("  FAIL: exception: %s\n", e.what());
+            failures++;
+        }
+        fflush(stdout);
     }
     if (failures == 0) {
         printf("\nall checks passed\n");

@@ -1,6 +1,6 @@
 # `exact_cuda` — GPU exact search
 
-Platform `exact_cuda`, extension `module_4_cuda` (`src/exact_cuda.cu` + `src/module_4_cuda.cpp`, header `include/exact_cuda.hpp`; the same module serves `cuda` annealing, see [`sa-cuda.md`](sa-cuda.md)). It tries every `k`-combination, like `exact_cpu`, and returns **the same answer bit for bit**: the same best team, the same energy (`==`, not approximately) and the same tie count. `tests/test_exact_cuda.py` checks this on synthetic and real instances, on an all-ties instance, with several launch shapes, and on the global-memory path (n = 150).
+Platform `exact_cuda`, extension `module_4_cuda` (`src/exact_cuda.cu` + `src/module_4_cuda.cpp`, header `include/exact_cuda.hpp`; the same module serves the `cuda` and `cuda_v2` annealers, see [`sa-cuda.md`](sa-cuda.md)). It tries every `k`-combination, like `exact_cpu`, and returns **the same answer bit for bit**: the same best team, the same energy (`==`, not approximately) and the same tie count. `tests/test_exact_cuda.py` checks this on synthetic and real instances, on an all-ties instance, with several launch shapes, and on the global-memory path (n = 150).
 
 ## How it works
 

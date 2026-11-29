@@ -1,11 +1,12 @@
 /**
  * @file module_4_cuda.cpp
  * @brief The `module_4_cuda` pybind11 extension: the CUDA backends, platforms "exact_cuda"
- *        (GPU brute force, src/exact_cuda.cu) and "cuda" (simulated annealing v1, one
- *        thread per chain, src/sa_cuda.cu).
+ *        (GPU brute force, src/exact_cuda.cu), "cuda" (simulated annealing v1, one thread
+ *        per chain, src/sa_cuda.cu) and "cuda_v2" (v2, one warp per chain,
+ *        src/sa_cuda_v2.cu).
  *
- * "cuda" goes through the same adapter as the CPU annealers (src/sa_binding.hpp), so it
- * takes the same ModuleConfig, and for the same seed it makes the same decisions as
+ * Both annealers go through the same adapter as the CPU ones (src/sa_binding.hpp), so they
+ * take the same ModuleConfig, and for the same seed they make the same decisions as
  * "scalar" and "avx2".
  * @see docs/modules/exact-cuda.md, docs/modules/sa-cuda.md
  */
@@ -68,28 +69,41 @@ py::dict solve_exact(const py::object& instance, const py::object& config) {
     return out;
 }
 
-// The GPU timings of the last "cuda" solve on this thread. sa_binding calls the core
+// The GPU stats of the last annealing solve on this thread. sa_binding calls the core
 // through a plain C function pointer, so the stats come back through here.
 thread_local SaCudaStats last_stats;
 
-SaStatus solve_sa_core(const SaProblem* problem, const SaSettings* settings, SaResult* result,
+SaStatus solve_v1_core(const SaProblem* problem, const SaSettings* settings, SaResult* result,
                        uint8_t* trace) {
     last_stats = SaCudaStats{};
     return sa_cuda_solve(problem, settings, result, trace, nullptr, &last_stats);
 }
 
+SaStatus solve_v2_core(const SaProblem* problem, const SaSettings* settings, SaResult* result,
+                       uint8_t* trace) {
+    last_stats = SaCudaStats{};
+    return sa_cuda_v2_solve(problem, settings, result, trace, nullptr, &last_stats);
+}
+
 /**
- * @brief cuda: annealing with one thread per chain. t_kernel, t_h2d and t_d2h are the GPU
- *        times (CUDA events). The whole call, which also builds lambda*P on the host and
- *        allocates GPU memory, is extra["t_solve_wall"].
+ * @brief "cuda" (one thread per chain) or "cuda_v2" (one warp per chain). t_kernel, t_h2d
+ *        and t_d2h are the GPU times (CUDA events). The whole call, which also builds
+ *        lambda*P on the host and allocates GPU memory, is extra["t_solve_wall"].
+ *        "cuda_v2" also reports chains_per_block and shared_bytes_per_block.
  */
-py::dict solve_sa(const py::object& instance, const py::object& config) {
-    py::dict out = sa_binding::solve(instance, config, "module_4_cuda", "cuda", solve_sa_core);
+py::dict solve_sa(const py::object& instance, const py::object& config, const std::string& platform) {
+    const bool v2 = platform == "cuda_v2";
+    py::dict out = sa_binding::solve(instance, config, "module_4_cuda", platform,
+                                     v2 ? solve_v2_core : solve_v1_core);
     py::dict extra;
     extra["t_solve_wall"] = out["t_kernel"];  // sa_binding times the whole core call
     extra["device"] = sa_cuda_device_name();
     extra["launches"] = last_stats.launches;
     extra["blocks"] = last_stats.blocks;
+    if (v2) {
+        extra["chains_per_block"] = last_stats.chains_per_block;
+        extra["shared_bytes_per_block"] = last_stats.shared_bytes_per_block;
+    }
     out["t_kernel"] = last_stats.t_kernel;
     out["t_h2d"] = last_stats.t_h2d;
     out["t_d2h"] = last_stats.t_d2h;
@@ -101,19 +115,22 @@ py::dict solve_sa(const py::object& instance, const py::object& config) {
 py::dict solve(py::object instance, py::object config) {
     const std::string platform = config.attr("platform").cast<std::string>();
     if (platform == "exact_cuda") return solve_exact(instance, config);
-    if (platform == "cuda") return solve_sa(instance, config);
-    throw std::runtime_error("module_4_cuda implements platforms 'exact_cuda' and 'cuda'; '" +
-                             platform + "' is handled by another module");
+    if (platform == "cuda" || platform == "cuda_v2") return solve_sa(instance, config, platform);
+    throw std::runtime_error("module_4_cuda implements platforms 'exact_cuda', 'cuda' and "
+                             "'cuda_v2'; '" + platform + "' is handled by another module");
 }
 
 }  // namespace
 
 PYBIND11_MODULE(module_4_cuda, m) {
-    m.doc() = "Native CUDA backends: exact_cuda (GPU brute force) and cuda (simulated "
-              "annealing v1, one thread per chain).";
+    m.doc() = "Native CUDA backends: exact_cuda (GPU brute force), cuda (simulated annealing "
+              "v1, one thread per chain) and cuda_v2 (v2, one warp per chain).";
     m.def("solve", &solve, py::arg("instance"), py::arg("config"),
           "Solve one Instance under one ModuleConfig; returns a dict matching "
-          "RunResultsMessage's solver-facing fields. \"cuda\" needs config.T0 and config.T1.");
+          "RunResultsMessage's solver-facing fields. The annealers need config.T0 and config.T1.");
+    m.def("v2_max_n", &sa_cuda_v2_max_n,
+          "The largest n \"cuda_v2\" can run on this GPU (a chain's state must fit in shared "
+          "memory), or 0 without a CUDA device.");
     m.def("device_name", &sa_cuda_device_name,
           "Name of the CUDA device the backends run on, or \"\" if there is none.");
 }

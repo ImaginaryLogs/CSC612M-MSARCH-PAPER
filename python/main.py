@@ -18,16 +18,16 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="AD drug-combination solver pipeline")
     parser.add_argument("--platforms", nargs="+",
                          default=["scalar", "avx2", "cuda", "qaoa"],
-                         choices=["exact_cpu", "exact_cuda", "scalar", "avx2", "cuda", "qaoa"])
+                         choices=["exact_cpu", "exact_cuda", "scalar", "avx2", "cuda", "cuda_v2", "qaoa"])
     parser.add_argument("--k", type=int, default=3, help="combination size")
     parser.add_argument("--lam", type=float, default=1.0, help="overlap penalty weight")
     parser.add_argument("--seed", type=int, default=1234)
     parser.add_argument("--chains", type=int, default=4)
     parser.add_argument("--sweeps", type=int, default=1000)
     parser.add_argument("--t0", type=float, default=None,
-                         help="start temperature in energy units (required for scalar, avx2 and cuda SA)")
+                         help="start temperature in energy units (required for scalar, avx2, cuda and cuda_v2 SA)")
     parser.add_argument("--t1", type=float, default=None,
-                         help="end temperature in energy units (required for scalar, avx2 and cuda SA)")
+                         help="end temperature in energy units (required for scalar, avx2, cuda and cuda_v2 SA)")
     parser.add_argument("--qaoa-p", type=int, default=None, metavar="P",
                          help="QAOA circuit depth (layers); default 1")
     parser.add_argument("--penalty-mult", type=float, default=None,

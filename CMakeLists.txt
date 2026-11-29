@@ -106,7 +106,8 @@ if(AD_BUILD_AVX2)
 endif()
 
 # CUDA backends: exact_cuda (GPU brute force, src/exact_cuda.cu) and sa_cuda (simulated
-# annealing v1, one thread per chain, src/sa_cuda.cu). Built when a CUDA compiler is found.
+# annealing: v1, one thread per chain, src/sa_cuda.cu; v2, one warp per chain,
+# src/sa_cuda_v2.cu). Built when a CUDA compiler is found.
 # --fmad=false (no fused multiply-add) and --ftz=false (keep denormals) make the GPU's float
 # results bit-identical to the CPU's, so exact_cuda returns exact_cpu's energies and sa_cuda
 # makes sa_scalar's decisions (paper test T7, tests/sa_cuda_test.cpp).
@@ -130,7 +131,7 @@ if(AD_BUILD_CUDA AND CMAKE_CUDA_COMPILER)
   enable_language(CUDA)
   find_package(CUDAToolkit REQUIRED)
   add_library(exact_cuda STATIC src/exact_cuda.cu)
-  add_library(sa_cuda STATIC src/sa_cuda.cu)
+  add_library(sa_cuda STATIC src/sa_cuda.cu src/sa_cuda_v2.cu)
   foreach(target exact_cuda sa_cuda)
     target_include_directories(${target} PUBLIC include)
     set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE ON CUDA_STANDARD 17)
@@ -199,8 +200,9 @@ if(AD_BUILD_PYTHON)
     list(APPEND ad_python_modules module_2_avx)
   endif()
 
-  # module_4_cuda: platforms "exact_cuda" (src/exact_cuda.cu) and "cuda" (src/sa_cuda.cu),
-  # built above when a CUDA compiler is found; elsewhere they report that they are not built.
+  # module_4_cuda: platforms "exact_cuda" (src/exact_cuda.cu), "cuda" (src/sa_cuda.cu) and
+  # "cuda_v2" (src/sa_cuda_v2.cu), built above when a CUDA compiler is found; elsewhere they
+  # report that they are not built.
   if(TARGET sa_cuda)
     pybind11_add_module(module_4_cuda src/module_4_cuda.cpp)
     target_link_libraries(module_4_cuda PRIVATE exact_cuda sa_cuda)

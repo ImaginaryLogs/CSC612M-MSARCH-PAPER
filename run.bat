@@ -14,7 +14,7 @@ rem it is missing, unless the check is skipped.
 rem
 rem First-time setup (done for you when missing) needs Python 3.11+ with the "py"
 rem launcher, Visual Studio with C++ and CMake, NASM for the AVX2 module and, for
-rem platforms "cuda" and "exact_cuda", the CUDA Toolkit (nvcc) and an NVIDIA GPU.
+rem platforms "cuda", "cuda_v2" and "exact_cuda", the CUDA Toolkit (nvcc) and an NVIDIA GPU.
 setlocal
 cd /d "%~dp0"
 set "PY=%CD%\.venv\Scripts\python.exe"
@@ -36,7 +36,7 @@ if defined ARGS goto :pass_through
 cls
 echo AD drug-combination solver
 echo.
-echo   1  Compare scalar vs AVX2 (and CUDA, if built) on a random problem
+echo   1  Compare scalar vs AVX2 (and CUDA v1/v2, if built) on a random problem
 echo   2  Run on the real Alzheimer's data (downloads it the first time)
 echo   3  Speed benchmark tables
 echo   4  Run all tests
@@ -69,7 +69,7 @@ rem The GPU runs every chain at once, so give it many; each CPU runs them one by
 set "CHAINS=1024"
 set /p "CHAINS=Chains [1024]: "
 echo.
-"%PY%" python\main.py --synthetic %N% --platforms scalar avx2 cuda --k %K% --chains %CHAINS% --sweeps 200 --t0 2.0 --t1 0.02
+"%PY%" python\main.py --synthetic %N% --platforms scalar avx2 cuda cuda_v2 --k %K% --chains %CHAINS% --sweeps 200 --t0 2.0 --t1 0.02
 goto :done
 
 :real_data

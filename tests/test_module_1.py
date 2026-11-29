@@ -85,11 +85,11 @@ def test_exact_cpu_infeasible_instance_raises() -> None:
 
 def test_unimplemented_platform_raises() -> None:
     """!
-    @brief Platforms with no native module (here the planned CUDA SA v2) must raise
+    @brief Platforms with no native module (here the unbuilt AVX2 intrinsics twin) must raise
            RuntimeError rather than returning fake data.
     """
     inst = _random_instance(n=6, k=2, seed=2)
-    config = ModuleConfig(platform="cuda_v2", seed=1)
+    config = ModuleConfig(platform="avx2_intrin", seed=1)
 
     with pytest.raises(RuntimeError):
         run_module(inst, config)

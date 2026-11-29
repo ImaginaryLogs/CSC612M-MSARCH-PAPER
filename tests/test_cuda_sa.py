@@ -1,8 +1,10 @@
 """!
-@brief Checks CUDA simulated annealing v1 (platform "cuda", module_4_cuda) through the
-       same Python boundary the pipeline uses, against the scalar and AVX2 backends decision
-       for decision (paper test T7). The standalone C++ test tests/sa_cuda_test.cpp checks
-       the kernel further (GPU Philox, launch splitting, block boundaries).
+@brief Checks CUDA simulated annealing, v1 (platform "cuda", a thread per chain) and v2
+       (platform "cuda_v2", a warp per chain), through the same Python boundary the
+       pipeline uses, against the scalar and AVX2 backends decision for decision, and v2
+       against v1 (paper test T7). The standalone C++ test tests/sa_cuda_test.cpp checks
+       the kernels further (GPU Philox, launch splitting, block boundaries, chains per
+       block, v2 with lane 0 deciding).
 @see docs/modules/sa-cuda.md
 """
 from __future__ import annotations
@@ -25,6 +27,8 @@ module_4_cuda = pytest.importorskip("module_4_cuda", reason="needs a CUDA build"
 if not module_4_cuda.device_name():
     pytest.skip("no CUDA device", allow_module_level=True)
 
+GPU_PLATFORMS = ["cuda", "cuda_v2"]
+
 
 def _config(platform: str = "cuda", **overrides) -> ModuleConfig:
     """!
@@ -46,29 +50,31 @@ def _cpu_platforms() -> list[str]:
     return platforms
 
 
-def _assert_same_decisions(inst: Instance, **cfg) -> None:
+def _assert_same_decisions(platform: str, inst: Instance, **cfg) -> None:
     """!
-    @brief Runs cuda and every CPU annealer with the same settings, tracing every step,
-           and requires identical decisions, teams, energies and counters.
+    @brief Runs `platform` and every reference with the same settings, tracing every step,
+           and requires identical decisions, teams, energies and counters. The references
+           are the CPU annealers and, for "cuda_v2", also "cuda" (v1).
     """
-    reference = _cpu_platforms()
-    if not reference:
+    references = _cpu_platforms() + (["cuda"] if platform == "cuda_v2" else [])
+    if not _cpu_platforms():
         pytest.skip("needs the scalar backend as the reference")
-    gpu = run_module(inst, _config("cuda", **cfg))
+    gpu = run_module(inst, _config(platform, **cfg))
     gpu_trace = np.array(gpu.extra["trace"])
-    for platform in reference:
-        cpu = run_module(inst, _config(platform, **cfg))
-        trace = np.array(cpu.extra["trace"])
+    for name in references:
+        other = run_module(inst, _config(name, **cfg))
+        trace = np.array(other.extra["trace"])
         assert gpu_trace.shape == trace.shape
         if not np.array_equal(gpu_trace, trace):
             chain, step = np.argwhere(gpu_trace != trace)[0]
-            pytest.fail(f"{platform} vs cuda: first different decision at chain {chain}, step {step}")
-        assert gpu.best == cpu.best, platform
-        assert gpu.e_solver == cpu.e_solver, platform  # bit-identical, not approximately
-        assert gpu.accepts == cpu.accepts, platform
-        assert gpu.proposals == cpu.proposals, platform
+            pytest.fail(f"{name} vs {platform}: first different decision at chain {chain}, step {step}")
+        assert gpu.best == other.best, name
+        assert gpu.e_solver == other.e_solver, name  # bit-identical, not approximately
+        assert gpu.accepts == other.accepts, name
+        assert gpu.proposals == other.proposals, name
 
 
+@pytest.mark.parametrize("platform", GPU_PLATFORMS)
 @pytest.mark.parametrize(
     "n,k,lam,seed,t0,t1,chains",
     [
@@ -76,20 +82,22 @@ def _assert_same_decisions(inst: Instance, **cfg) -> None:
         (37, 5, 0.5, 2, 2.0, 0.02, 70),     # more chains than a warp
         (64, 8, 1.0, 3, 8.0, 8.0, 5),       # hot: nearly every proposal accepted
         (130, 12, 2.0, 4, 0.01, 0.01, 4),   # cold: nearly every proposal rejected
-        (300, 3, 1.0, 5, 1.0, 0.01, 300),   # more chains than a 256-thread block
+        (300, 3, 1.0, 5, 1.0, 0.01, 300),   # many blocks
+        (1100, 6, 1.0, 6, 2.0, 0.02, 5),    # v2's unrolled warp-wide update
     ],
 )
-def test_same_decisions_as_cpu(n, k, lam, seed, t0, t1, chains) -> None:
-    sweeps = 40
+def test_same_decisions_as_cpu_and_v1(platform, n, k, lam, seed, t0, t1, chains) -> None:
+    sweeps = 40 if n < 1000 else 4
     inst = synthetic_instance(n, k, lam=lam, seed=seed)
-    _assert_same_decisions(inst, seed=seed, chains=chains, sweeps=sweeps, T0=t0, T1=t1,
+    _assert_same_decisions(platform, inst, seed=seed, chains=chains, sweeps=sweeps, T0=t0, T1=t1,
                            trace_steps=sweeps * n)
 
 
-def test_real_valued_penalties_and_negative_lambda() -> None:
+@pytest.mark.parametrize("platform", GPU_PLATFORMS)
+def test_real_valued_penalties_and_negative_lambda(platform) -> None:
     """!
     @brief Penalties that are not in [0, 1) and a negative lambda (a bonus for overlap)
-           still agree: lambda*P is rounded once on the host, the same way for all three.
+           still agree: lambda*P is rounded once on the host, the same way for all.
     """
     rng = np.random.default_rng(9)
     n = 40
@@ -97,61 +105,86 @@ def test_real_valued_penalties_and_negative_lambda() -> None:
     p = np.triu(p, 1) + np.triu(p, 1).T
     w = rng.normal(0, 2, n).astype(np.float32)
     inst = Instance(id="signed", n=n, k=6, lam=-0.7, w=w, P=p)
-    _assert_same_decisions(inst, seed=3, chains=6, sweeps=100, T0=5.0, T1=0.1, trace_steps=100 * n)
+    _assert_same_decisions(platform, inst, seed=3, chains=6, sweeps=100, T0=5.0, T1=0.1,
+                           trace_steps=100 * n)
 
 
+@pytest.mark.parametrize("platform", GPU_PLATFORMS)
 @pytest.mark.parametrize("n,k", [(8, 2), (10, 3), (12, 4)])
-def test_finds_the_exact_optimum(n: int, k: int) -> None:
+def test_finds_the_exact_optimum(platform: str, n: int, k: int) -> None:
     inst = synthetic_instance(n, k, seed=n * 100 + k)
-    result = run_module(inst, _config(chains=32))
+    result = run_module(inst, _config(platform, chains=32))
     oracle = Validator().brute_force(inst)
     graded = Validator().grade(inst, result)
-    assert graded.valid and result.platform == "cuda"
+    assert graded.valid and result.platform == platform
     assert result.e_solver == pytest.approx(oracle.e_solver, abs=1e-6)
     assert len(set(result.best)) == k
 
 
-def test_reports_device_timings_and_counters() -> None:
+@pytest.mark.parametrize("platform", GPU_PLATFORMS)
+def test_reports_device_timings_and_counters(platform) -> None:
     inst = synthetic_instance(200, 5, seed=1)
-    result = run_module(inst, _config(chains=512, sweeps=50))
+    result = run_module(inst, _config(platform, chains=512, sweeps=50))
     assert result.proposals == 512 * 50 * 200
     assert 0 < result.accepts <= result.proposals
     assert result.t_kernel > 0 and result.t_h2d > 0 and result.t_d2h >= 0
     assert result.extra["device"] == module_4_cuda.device_name()
-    assert result.extra["launches"] >= 1 and result.extra["blocks"] == 16  # 32 threads each
+    assert result.extra["launches"] >= 1
+    if platform == "cuda":
+        assert result.extra["blocks"] == 16  # one warp of 32 chains per block
+    else:  # four warps (chains) per block; g (800 B) and order (400 B) per chain
+        assert result.extra["chains_per_block"] == 4 and result.extra["blocks"] == 128
+        assert result.extra["shared_bytes_per_block"] == 4 * (800 + 400)
     # The whole call also builds lambda*P and allocates, so it cannot be shorter.
     assert result.extra["t_solve_wall"] >= result.t_kernel
 
 
+def test_v2_refuses_an_instance_too_big_for_shared_memory() -> None:
+    """!
+    @brief Each v2 chain keeps g and its team in a block's shared memory; a bigger n is
+           a ValueError (before any work, so the zero matrix is never read).
+    """
+    max_n = module_4_cuda.v2_max_n()
+    assert max_n >= 2048
+    n = max_n + 1
+    inst = Instance(id="too-big", n=n, k=3, lam=1.0, w=np.zeros(n, np.float32),
+                    P=np.zeros((n, n), np.float32))
+    with pytest.raises(ValueError, match="shared memory"):
+        run_module(inst, _config("cuda_v2", chains=1, sweeps=1))
+
+
+@pytest.mark.parametrize("platform", GPU_PLATFORMS)
 @pytest.mark.parametrize("t0,t1", [(None, None), (2.0, None), (0.01, 0.5), (2.0, 0.0)])
-def test_missing_or_invalid_temperatures_are_refused(t0, t1) -> None:
+def test_missing_or_invalid_temperatures_are_refused(platform, t0, t1) -> None:
     with pytest.raises(ValueError):
-        run_module(synthetic_instance(8, 2, seed=1), _config(T0=t0, T1=t1))
+        run_module(synthetic_instance(8, 2, seed=1), _config(platform, T0=t0, T1=t1))
 
 
-def test_refuses_what_it_cannot_do() -> None:
+@pytest.mark.parametrize("platform", GPU_PLATFORMS)
+def test_refuses_what_it_cannot_do(platform) -> None:
     """!@brief k > n and record_process raise ValueError; other platforms are not served."""
     with pytest.raises(ValueError):
-        run_module(synthetic_instance(8, 2, seed=1), _config(record_process=True))
+        run_module(synthetic_instance(8, 2, seed=1), _config(platform, record_process=True))
     inst = synthetic_instance(4, 2, seed=1)
     bad = Instance(id="k>n", n=2, k=3, lam=1.0, w=inst.w[:2], P=inst.P[:2, :2])
     with pytest.raises(ValueError):
-        run_module(bad, _config())
+        run_module(bad, _config(platform))
     with pytest.raises(RuntimeError):
         module_4_cuda.solve(inst, _config("scalar"))
 
 
-def test_whole_set_and_empty_set_are_handled() -> None:
-    everyone = run_module(synthetic_instance(5, 5, seed=2), _config())
+@pytest.mark.parametrize("platform", GPU_PLATFORMS)
+def test_whole_set_and_empty_set_are_handled(platform) -> None:
+    everyone = run_module(synthetic_instance(5, 5, seed=2), _config(platform))
     assert sorted(everyone.best) == [0, 1, 2, 3, 4] and everyone.proposals == 0
-    nobody = run_module(synthetic_instance(5, 0, seed=2), _config())
+    nobody = run_module(synthetic_instance(5, 0, seed=2), _config(platform))
     assert nobody.best == [] and nobody.e_solver == 0.0
 
 
 @pytest.mark.skipif(importlib.util.find_spec("module_1") is None, reason="needs module_1")
-def test_pipeline_runs_cuda_next_to_the_cpu_platforms(monkeypatch) -> None:
+def test_pipeline_runs_both_cuda_versions_next_to_the_cpu_platforms(monkeypatch) -> None:
     """!@brief main.py's path: a synthetic instance on every SA platform, nothing recorded."""
-    platforms = ["exact_cpu", *_cpu_platforms(), "cuda"]
+    platforms = ["exact_cpu", *_cpu_platforms(), *GPU_PLATFORMS]
     recorded = []
     monkeypatch.setattr(orch.ba, "append_run", lambda record: recorded.append(record))
     config = orch.OrchestratorConfig(platforms=platforms, k=3, seed=11, chains=8, sweeps=300,
