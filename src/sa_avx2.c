@@ -1,9 +1,9 @@
 /*
- * sa_avx2.c -- the C half of the AVX2 simulated annealing.
+ * sa_avx2.c
  *
  * The annealing itself  runs in * src/asm/sa_avx2.asm. This file does what happens once per run or once per chain such as
- * argument checks, the memory layout the SIMD code needs, the temperature schedule, * the random starting team, and picking the best chain. It follows sa_scalar.c part by
- * part, and anything computation is in avx2:
+ * argument checks, the memory layout the SIMD code needs, the temperature schedule, * the random starting team, and picking the best chain. It follows sa_scalar.c part by part, 
+ * and anything computation is in avx2:
  *
  *   - the float copies of w and lambda*P (lambda*P rounded once from double)
  *   - the L table and the same float temperature per sweep
@@ -177,10 +177,6 @@ static SaStatus schedule_create(Model *m, double t0, double t1, int sweeps)
     }
     return SA_OK;
 }
-
-/* ------------------------------------------------------------------------- */
-/* Chain buffers and start                                                    */
-/* ------------------------------------------------------------------------- */
 
 typedef struct {
     float *g;           /* stride floats, aligned */

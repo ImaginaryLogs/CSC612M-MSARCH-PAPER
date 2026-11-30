@@ -1,4 +1,3 @@
-; =============================================================================
 ; sa_avx2.asm -- AVX2 kernels for swap-move simulated annealing
 ;
 ; Linux x86-64 (nasm -f elf64) and Windows x64 (nasm -f win64). NASM 2.15 or newer.

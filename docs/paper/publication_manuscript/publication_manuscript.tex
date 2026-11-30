@@ -1,40 +1,24 @@
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
-\usepackage{algorithm}
-\usepackage[noend]{algpseudocode}
+\usepackage{algorithmic}
 \usepackage{graphicx}
 \usepackage{textcomp}
 \usepackage{xcolor}
+\usepackage{algorithm}
 \usepackage{booktabs}
-\usepackage{tabularx}
-\usepackage{array}
-\usepackage{multirow}
-\usepackage{listings}
 \usepackage{url}
-\usepackage[hidelinks]{hyperref}
-\usepackage[nameinlink,capitalise]{cleveref}
-
-\graphicspath{{../../figures/}}
-
-% ---------- Editing macros (remove before submission) ----------
-\newcommand{\todo}[1]{\textcolor{red!70!black}{[TODO: #1]}}
-\newcommand{\stub}[1]{\textcolor{orange!80!black}{[STUB: #1]}}
-
-% ---------- Math ----------
-\newcommand{\bx}{\mathbf{x}}
-\newcommand{\Sel}{\mathcal{S}}
-
-\lstset{basicstyle=\ttfamily\scriptsize,columns=fullflexible,keepspaces=true,breaklines=true,frame=single,rulecolor=\color{gray!50}}
-
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
-
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 \begin{document}
 
-\title{Alzheimer's Disease Drug Combination Search:\\
-Benchmarking AVX2, CUDA, and Simulated Quantum Computing Approaches}
+\title{Alzheimer’s Disease Drug Combination Search:
+Benchmarking AVX2, CUDA, and Simulated Quantum Computing
+Approaches
+}
 
 \author{\IEEEauthorblockN{1\textsuperscript{st} Roan Cedric Campo}
 \IEEEauthorblockA{\textit{College of Computer Studies} \\
@@ -56,544 +40,317 @@ luis\_madridijo@dlsu.edu.ph}}
 
 \maketitle
 
-% =====================================================================
 \begin{abstract}
-Choosing which k drugs to combine from n candidates for Alzheimer's disease is a search over all k-subsets, which grows combinatorially with n. Following the network-medicine principle of complementary exposure, we reward each drug's network proximity to an Alzheimer's gene module and penalize target overlap between the selected drugs, and we write the result as a quadratic unconstrained binary optimization problem. The same objective is solved on seven backends behind one typed interface: a C++ exact search, a CUDA exact search, simulated annealing in scalar C, in hand-written AVX2 assembly and in two CUDA kernels, and the Quantum Approximate Optimization Algorithm on a GPU state-vector simulator, with and without Sub-QUBO decomposition. Every answer is re-scored by an independent judge and checked against the exact optimum. The CUDA exact search matches the C++ oracle bit for bit and runs 5 to 17 times faster. The AVX2 and CUDA annealers make the same decisions as the scalar annealer; AVX2 runs 2.2 to 3.7 times faster than scalar, and a warp-per-chain CUDA kernel reaches 13 to 23 times the annealing rate of one CPU core and 5 times faster time to solution at 128 drugs, with 6 to 7 times less GPU energy per step than a thread-per-chain kernel. A single full QAOA circuit reaches the optimum in 21 to 37 percent of runs, while decomposition into circuits of at most 12 qubits reaches it in 75 percent of runs from a random start, up to 64 drugs; an ablation that solves each window exactly ends at the same energy in every paired run, so the decomposition, not the circuit, accounts for that success. On public data the top combination is rivastigmine with simvastatin. The results are computational hypotheses, not treatment recommendations, and no quantum speedup is claimed.
+Alzheimer's disease will likely need multi-drug therapy, and network medicine offers a principled way to rank drug combinations: reward drugs whose targets lie close to the disease module and penalize pairs whose targets overlap. Choosing the best fixed-size team from many candidates is a cardinality-constrained quadratic binary optimization problem, which this project plans to solve with exact search, with simulated annealing on scalar, SIMD and GPU hardware, and with the quantum approximate optimization algorithm simulated on a GPU. This paper reports the parts that are built and measured. One swap-move simulated annealing algorithm is implemented as a scalar C reference and as a hand-written AVX2 assembly kernel. The kernel evaluates eight future proposals at once using a counter-based random number generator, commits the first accepted one, and so reproduces every accept or reject decision of the scalar code bit for bit. On one performance core of an Intel Core Ultra 7 265KF, the annealing loop runs 2.2 to 3.7 times faster than a non-vectorized GCC baseline and 1.2 to 1.7 times faster than GCC automatic vectorization, with identical answers in all 18 benchmark configurations. The speedup is bounded by the share of accepted moves, by cache bandwidth at large problem sizes, and by setup cost. The current curated data yield only three eligible Alzheimer's drugs, so all timing uses synthetic instances. The CUDA and simulated quantum designs are described, and their results are pending.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Alzheimer's disease, drug combination, network medicine, QUBO, simulated annealing, AVX2, SIMD, CUDA, SIMT, QAOA, CUDA-Q, quantum simulation
+Alzheimer's disease, drug combinations, network medicine, simulated annealing, single instruction multiple data, AVX2, GPU computing, quadratic unconstrained binary optimization, quantum approximate optimization algorithm, reproducibility
 \end{IEEEkeywords}
 
-% =====================================================================
 \section{Introduction}
-\label{sec:intro}
-% Adapted from proposal sections/introduction.tex.
+Alzheimer's disease (AD) drug development is large and increasingly repurposing-driven: the 2026 pipeline review counts 158 drugs in 192 trials, with repurposed agents making up 35\% of the drugs in trials \cite{cummings2026pipeline}. Approved anti-amyloid antibodies slow decline by only about 30\%, and leading reviews argue that combination therapy appears necessary and that network-based computation can help identify rational combinations \cite{cummings2024combination,cheng2025ai}. Combination trials are slow and expensive, so a computational shortlist is a useful source of hypotheses, not of treatment recommendations.
 
-Alzheimer's disease (AD) is the most common cause of dementia. Its two hallmarks are plaques of amyloid-$\beta$ between nerve cells and tangles of tau protein inside them, but inflammation, synaptic loss, damage to blood vessels and changes in metabolism all play a part. Drugs aimed at a single target have a long record of failure in AD, and the field now expects that several processes may need to be treated at once. About a third of the drugs now in AD clinical trials are \emph{repurposed}, meaning they are already approved for another disease \cite{cummings2025pipeline,cummings2026pipeline}, and combination therapies are expected to follow \cite{cummings2026pipeline}. Clinical trials of combinations are slow and expensive, so a computational method that proposes a short list of promising combinations is a useful hypothesis generator.
+Network medicine supplies the scoring ingredients. Drugs whose targets lie unusually close to a disease module in the protein interactome are more likely to treat the disease \cite{guney2016network}; the network separation of two target sets measures their overlap \cite{menche2015uncovering}; and among drug pairs, only \emph{complementary exposure} (both drugs close to the module, their targets in separate network regions) was associated with clinically effective combinations \cite{cheng2019combinations}. Ramos \emph{et al.} turned this rule into a quadratic unconstrained binary optimization (QUBO) problem with a cardinality penalty and solved it with simulated quantum annealing for four non-AD diseases \cite{ramos2026quantum}. We adopt their network-medicine QUBO formulation and do not claim it as new.
 
-Network medicine treats the cell's proteins as a graph, the human \emph{interactome}. Proteins linked to the same disease cluster together, forming a \emph{disease module} \cite{barabasi2011network,menche2015uncovering}. Drugs whose targets are unusually close to the module are more likely to treat that disease \cite{guney2016network}. For combinations, Cheng, Kov\'acs and Barab\'asi \cite{cheng2019combinations} found that only one network pattern goes with combinations that work in patients: both drugs are close to the disease module, but their targets lie in different parts of the network (\emph{complementary exposure}).
+Selecting $k$ drugs from $n$ candidates is a $\binom{n}{k}$ search: $\binom{20}{3}=1{,}140$, but $\binom{1000}{5}\approx 8\times10^{12}$. Exact search, simulated annealing (SA) and the quantum approximate optimization algorithm (QAOA) stress hardware in different ways, which makes the problem a natural computer-architecture benchmark. To our knowledge, the contributions are: (1) the application of the complementary-exposure QUBO to AD $k$-drug combinations; (2) a plan for gate-model QAOA that preserves the exactly-$k$ constraint with a Dicke initial state and an XY mixer, simulated on a GPU; and (3) a benchmark of one SA algorithm on scalar, SIMD and (planned) GPU hardware with bit-identical decisions, made possible on SIMD by 8-wide speculative evaluation driven by a counter-based random number generator. Contribution (3) is implemented and measured for scalar C and AVX2 assembly. The CUDA kernels and QAOA are not yet implemented; their designs are given in Section~\ref{sec:method} and their result slots are marked as pending.
 
-Choosing $k$ drugs out of $n$ means searching $\binom{n}{k}$ combinations: 1{,}330 for $n=21$, $k=3$, but $\binom{1000}{5}\approx 8\times 10^{12}$. The search is made of many cheap, identical operations, which is the kind of work SIMD instructions and GPUs do well: exact search scores every combination independently; simulated annealing (SA) updates a length-$n$ array on every accepted step; and quantum simulation applies the same small operation to all $2^n$ amplitudes for every gate. Because the objective has only single and pair terms, it is also a Quadratic Unconstrained Binary Optimization (QUBO) problem \cite{glover2019tutorial,lucas2014ising}, the standard input for the Quantum Approximate Optimization Algorithm (QAOA) \cite{farhi2014qaoa}.
-
-\textbf{Contributions.}
-\begin{enumerate}
-\item A reproducible, cited pipeline that turns public drug--target, gene and interaction data into an AD combination QUBO, with a proven penalty bound that is checked exhaustively.
-\item A solver suite in which every backend speaks one typed interface and every answer is re-scored by an independent judge and checked against an exact oracle.
-\item A controlled comparison of one problem across scalar, SIMD (AVX2 assembly) and SIMT (CUDA) hardware, with an explanation of where each speedup comes from and where it stops.
-\item A measurement of gate-model QAOA, simulated on a GPU with CUDA-Q, against exact optima, and a Sub-QUBO decomposition that goes past the single-circuit qubit limit.
-\end{enumerate}
-
-\Cref{sec:rrl} reviews related work, \cref{sec:formulation} states the objective, \cref{sec:arch} the system, \cref{sec:parallel} the parallel algorithms, \cref{sec:setup} the experimental setup, \cref{sec:results} the results, and \cref{sec:discussion,sec:limitations,sec:conclusion} discuss them.
-
-% =====================================================================
 \section{Review of Related Literature}
-\label{sec:rrl}
-% Adapted from proposal sections/rrl.tex (condensed for two-column format).
+\subsection{Network medicine and AD repurposing}
+Guney \emph{et al.} defined a degree-corrected drug--disease proximity $z$-score and showed that therapeutic effects are localized near disease genes \cite{guney2016network}. Menche \emph{et al.} introduced the separation $s_{AB}$ of two node sets \cite{menche2015uncovering}, which Cheng, Kov\'acs and Barab\'asi used to classify drug--drug--disease configurations into six classes, of which only complementary exposure correlated with efficacy in hypertension and cancer \cite{cheng2019combinations}. In AD, network proximity identified sildenafil, supported by insurance-claims data \cite{fang2021sildenafil}, and stage-specific AD modules yielded 193 candidate drugs \cite{wu2023network}. These studies rank single drugs. Li \emph{et al.} found an AD drug pair from single-cell signatures and validated it in mice \cite{li2025cell}, but that approach is transcriptomic, not interactome-based, and does not search over $k$-drug sets.
 
-\subsection{Network proximity and the disease module}
-
-Network medicine studies disease through the network of molecular interactions \cite{barabasi2011network}. Menche et al.\ \cite{menche2015uncovering} showed that disease proteins form connected modules in the incomplete human interactome and defined the \emph{network separation} $s_{AB}$ of two protein sets, which is negative when the sets overlap in the network and positive when they are apart. Guney et al.\ \cite{guney2016network} turned closest-distance proximity into a drug screen, standardizing it against degree-matched random target sets to obtain a $z$-score; drugs with significantly negative $z$ are enriched for known treatments. Cheng et al.\ \cite{cheng2018network} applied the approach to cardiovascular disease with population-based validation.
-
-\subsection{Network-based drug combinations}
-
-Cheng, Kov\'acs and Barab\'asi \cite{cheng2019combinations} combined the two measures: for a drug pair $(A,B)$ and disease module $S$, they considered the proximity of each drug to $S$ and the separation $s_{AB}$ between the drugs' targets. Using approved combinations for hypertension and cancer, they found that only the complementary-exposure pattern (both drugs close to $S$, targets separated, $s_{AB}\ge 0$) correlated with therapeutic effect. This is the scientific basis of our objective: reward proximity of each drug to the AD module, penalize overlap between the selected drugs' targets.
-
-\subsection{Network proximity in Alzheimer's disease}
-
-Fang et al.\ \cite{fang2021sildenafil} built AD endophenotype modules, screened drugs by proximity, and used insurance-claims data to associate sildenafil use with lower AD incidence. Later pipelines ranked drugs for different pathological stages of AD \cite{csbj2023stages} and combined proximity ranking with Long-QT risk screening \cite{lqt2025ad}. AD module genes come from large genome-wide association studies \cite{bellenguez2022new}, and the annual pipeline reviews \cite{cummings2025pipeline,cummings2026pipeline} list repurposed agents in trials. These studies rank single drugs; we found none that optimizes AD combinations with the complementary-exposure principle. \todo{Confirm from the full texts of \cite{csbj2023stages,lqt2025ad} that neither optimizes combinations.}
-
-\subsection{QUBO formulations and constraints}
-
-Many selection problems can be written as QUBOs, $\min_{\bx\in\{0,1\}^n} \bx^\top Q \bx$ \cite{glover2019tutorial,lucas2014ising}. Constraints such as ``exactly $k$ items'' are usually added as quadratic penalties, $A(\sum_i x_i - k)^2$. This couples every pair of variables, making $Q$ dense, and a penalty weight that is too small allows invalid solutions while one that is too large flattens the energy landscape that heuristics and quantum algorithms rely on \cite{glover2019tutorial}. Decomposition solvers such as qbsolv split large QUBOs into sub-problems that fit a small solver \cite{booth2017partitioning}.
+\subsection{QUBO and quantum approaches to drug combinations}
+Cardinality and other constraints are routinely encoded as quadratic penalties in QUBO and Ising models \cite{lucas2014ising,glover2019tutorial}. Ramos \emph{et al.} used linear proximity terms, quadratic separation terms and a cardinality penalty, and found that classical SA matched or beat simulated quantum annealing on three of four diseases \cite{ramos2026quantum}. QAOA alternates cost and mixer layers \cite{farhi2014qaoa}; the quantum alternating operator ansatz generalizes the mixer so the state stays in the feasible subspace \cite{hadfield2019qaoa}. XY mixers preserve Hamming weight \cite{wang2020xy}, Dicke states can be prepared with $O(kn)$ gates \cite{bartschi2019dicke}, and Cook \emph{et al.} combined both for maximum $k$-vertex cover \cite{cook2020kvertex}, the closest structural template for a $k$-drug QAOA. GPU state-vector simulation is available through cuQuantum \cite{bayraktar2023cuquantum} and CUDA-Q \cite{kim2023cudaq}. We found no gate-model QAOA study with a network-medicine objective and none for AD.
 
 \subsection{Parallel simulated annealing}
+SA \cite{kirkpatrick1983optimization} applies the Metropolis rule \cite{metropolis1953equation} at a falling temperature. Optimized CPU codes for sparse spin glasses rely on multi-spin coding \cite{isakov2015optimised}, which requires discrete couplings. GPU work parallelizes across spins or independent chains \cite{weigel2012performance}. Fujitsu's Digital Annealer maintains effective fields incrementally, as our local-field array does, and uses a parallel trial over all single flips, which changes the Markov chain \cite{aramon2019physics}. MCMC pre-fetching computes future proposals ahead of time on parallel processors and keeps only those on the realized path \cite{brockwell2006parallel}. Counter-based generators such as Philox compute the $t$-th output directly, so they vectorize and parallelize well \cite{salmon2011parallel}.
 
-Simulated annealing \cite{kirkpatrick1983optimization} is the standard classical heuristic for QUBO and Ising problems. A single SA chain is inherently sequential, so parallel implementations usually run many independent chains or exchange states between chains at different temperatures (parallel tempering) \cite{earl2005parallel}. Isakov et al.\ \cite{isakov2015optimised} showed how data layout, precomputed acceptance tables and multi-spin coding make SA on Ising models much faster on CPUs. Counter-based generators such as Philox \cite{salmon2011parallel} produce the same random stream on CPU and GPU from a (key, counter) pair, which makes cross-platform reproducibility possible.
+\subsection{SIMD performance factors}
+Compilers vectorize only part of real code \cite{maleki2011evaluation}, and since GCC~12 the \texttt{-O2} level already enables a cheap vectorizer \cite{gcc12changes}, so a scalar baseline must disable it explicitly. AVX2 gathers are multi-uop instructions: a 256-bit \texttt{VPGATHERDD} has a measured reciprocal throughput of 11 cycles on Haswell and about 3 cycles on Alder Lake-P \cite{abel2019uops}. The Downfall (Gather Data Sampling) vulnerability \cite{moghimi2023downfall} led to a microcode mitigation that Intel says can slow gather-heavy code by up to 50\% \cite{intelGDS}. Finally, floating-point addition is not associative \cite{goldberg1991what}, and GCC contracts multiply--adds by default outside strict ISO modes \cite{gccOptimize}, so bit-identical scalar and SIMD results must be engineered.
 
-\subsection{QAOA and constraint-preserving mixers}
+\emph{Gap.} No study we found applies a complementary-exposure QUBO to AD combinations, solves it with constraint-preserving gate-model QAOA, or benchmarks one combination-search algorithm across scalar, SIMD and GPU hardware with identical decisions.
 
-QAOA \cite{farhi2014qaoa} alternates a cost layer $e^{-i\gamma H_C}$ with a mixing layer $e^{-i\beta H_M}$, starting from the uniform superposition, and tunes the $2p$ angles classically. Hadfield et al.\ \cite{hadfield2019qaoa} generalized it to the Quantum Alternating Operator Ansatz, in which the mixer and initial state keep the state inside the valid set. For ``exactly $k$ ones'' constraints, XY mixers preserve Hamming weight \cite{wang2020xy}, and a natural initial state is the Dicke state, preparable with $O(kn)$ gates \cite{bartschi2019dicke}. Cook et al.\ \cite{cook2020kvertex} studied this ansatz on Maximum $k$-Vertex Cover, which has the same cardinality structure as our problem. Zhou et al.\ \cite{zhou2020qaoa} described parameter-initialization heuristics (INTERP) that make training at larger depth $p$ practical.
+\section{Methodology}\label{sec:method}
+\subsection{Objective function}
+Let $G$ be the largest connected component of the interactome, $S$ the AD module, $T_i$ the targets of drug $i$, and $d(u,v)$ the shortest-path length. The closest distance and its $z$-score against degree-matched random target sets are \cite{guney2016network}
+\begin{equation}
+d_c(S,T_i)=\frac{1}{|T_i|}\sum_{t\in T_i}\min_{s\in S}d(t,s),\qquad z_i=\frac{d_c-\mu_i}{\sigma_i}.
+\end{equation}
+The separation of target sets $A$ and $B$ is \cite{menche2015uncovering,cheng2019combinations}
+\begin{equation}
+s_{AB}=\langle d_{AB}\rangle-\tfrac{1}{2}\left(\langle d_{AA}\rangle+\langle d_{BB}\rangle\right),
+\end{equation}
+where $\langle d_{AA}\rangle$ is the mean distance from each target to its nearest other target (set to 0 for a single-target drug) and $\langle d_{AB}\rangle$ the mean nearest-neighbour distance between the sets. A drug is eligible if it has a target in $G$ and $z_i<0$. Its reward is $w_i=\tilde w_i/\max_j\tilde w_j$ with $\tilde w_i=\min(-z_i,z_{\max})$ and $z_{\max}=10$, so $w_i\in(0,1]$. The pair penalty $P_{ij}=\max(0,-s_{ij})$, normalized by its maximum, is nonzero only for overlapping pairs; it is not a measure of adverse interactions or synergy. Every solver is judged on
+\begin{equation}
+\min_{\mathbf{x}\in\{0,1\}^n} f(\mathbf{x})=-\sum_i w_ix_i+\lambda\sum_{i<j}P_{ij}x_ix_j
+\label{eq:obj}
+\end{equation}
+subject to $\sum_i x_i=k$. The first term rewards closeness to AD and the second penalizes overlap, so low energy means complementary exposure. Unlike Ramos \emph{et al.} \cite{ramos2026quantum}, we do not reward separated pairs. The classical solvers visit only valid $k$-sets and need no penalty; a float64 ``judge'' recomputes~(\ref{eq:obj}) for every reported answer.
 
-\subsection{GPU simulation of quantum circuits}
+\subsection{Data pipeline and instances}
+The implemented pipeline queries DGIdb for drug targets \cite{cannon2024dgidb}, resolves gene symbols with NCBI E-utilities \cite{sayers2026ncbi}, and builds a STRING subnetwork (human, combined score at least 400) seeded with the targets and a curated 16-gene AD module \cite{szklarczyk2025string}; $z$-scores use 200 degree-matched random target sets. Raw responses are cached with SHA-256 checksums. The curated candidate list has five drugs (donepezil, rivastigmine, galantamine, memantine and sildenafil). Only three are eligible: donepezil ($z=-3.21$), rivastigmine ($z=-2.54$) and galantamine ($z=-0.21$). The real instance therefore has $n=3$, far too small for performance work. Timing uses synthetic instances with the same value ranges: $w_i=0.1+0.9u$ with $u$ uniform in $[0,1)$, so $w_i\in[0.1,1)$, and $P_{ij}=P_{ji}$ uniform in $[0,1)$ with a zero diagonal. Synthetic results are not biological results.
 
-NVIDIA cuQuantum \cite{bayraktar2023cuquantum} provides cuStateVec (state-vector simulation) and cuTensorNet (tensor-network simulation); it is a simulation library, not a quantum processor. CUDA-Q \cite{cudaq_docs} is NVIDIA's quantum programming framework; its \texttt{nvidia} target runs single-GPU state-vector simulation through cuStateVec \cite{cudaq_docs,cuquantum_docs}.
+\subsection{Exact search}
+The CPU exact solver enumerates $k$-subsets in lexicographic order, scores each in $O(k^2)$, and returns the optimum, its tie count and the lexicographically first optimal set. It is cross-checked against a Python brute-force enumeration.
 
-\subsection{Quantum approaches to drug combinations}
+\subsection{Swap-move simulated annealing}
+A chain keeps a team of exactly $k$ drugs and a local-field array
+\begin{equation}
+g_v=-w_v+\lambda\sum_{l\in\text{team}}P_{vl},
+\end{equation}
+the energy change if drug $v$ joined the team. Swapping team member $i$ for outsider $j$ changes the energy by $\Delta E=g_j-g_i-\lambda P_{ij}$ in $O(1)$, and an accepted swap updates $g\leftarrow g+\lambda P_{:,j}-\lambda P_{:,i}$ in $O(n)$. One sweep is $n$ proposals, and the temperature follows $T_s=T_0(T_1/T_0)^{s/(S-1)}$. Proposal $t$ of chain $c$ draws four 32-bit words from Philox4x32-10 \cite{salmon2011parallel} keyed by the seed with counter $(t,c,\text{stream})$; slots are chosen as $(r\cdot\text{bound})\gg32$. A move is accepted if $\Delta E\le0$ or $\Delta E<T_s\,L[r_2\gg20]$, where $L[m]=-\ln((m+0.5)/4096)$ is a 4,096-entry table. This is the Metropolis rule \cite{metropolis1953equation} with the uniform quantized to 12 bits, shared by all backends. All solver arithmetic is single precision; $g$ and $E$ are rebuilt from scratch every 1,000 accepted swaps to bound drift, and the best team's energy is recomputed in double precision. The scalar reference \texttt{sa\_scalar.c} is the specification that every other backend must match.
 
-Ramos, Coutinho and Magano \cite{ramos2025quantum} built a QUBO from the complementary-exposure principle and sampled it with simulated quantum annealing on diabetes mellitus, rheumatoid arthritis, asthma and brain neoplasms. They did not study AD, gate-model QAOA, constraint-preserving mixers, or parallel classical solvers.
-
-\subsection{Synthesis and gap}
+\subsection{AVX2 kernel}
+The whole chain loop is written in NASM (Windows x64 ABI) and called from a C driver. Rows of $\lambda P$, $w$ and $g$ are zero-padded to a multiple of 8 floats and 32-byte aligned; because $\lambda P$ is exactly symmetric, row $j$ doubles as column $j$, so the $g$ update streams two contiguous rows. Proposals of one sweep are processed in batches of up to eight, one per 32-bit lane. Table~\ref{tab:mapping} maps each scalar step to AVX2.
 
 \begin{table*}[t]
+\caption{Mapping of the scalar SA steps to the AVX2 kernel}
+\label{tab:mapping}
 \centering
-\small
-\caption{How this work relates to prior work.}
-\label{tab:gap}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.2cm}X cccc}
+\footnotesize
+\begin{tabular}{@{}p{0.17\textwidth}p{0.2\textwidth}p{0.46\textwidth}p{0.09\textwidth}@{}}
 \toprule
-Work & What it does & AD & Comb. & Parallel classical & Gate QAOA \\
+Step & Scalar reference & AVX2 implementation & Parallel over \\
 \midrule
-Guney et al.\ \cite{guney2016network} & Proximity $z$-score drug screen & -- & -- & -- & -- \\
-Cheng et al.\ \cite{cheng2019combinations} & Complementary exposure for combinations & -- & \checkmark & -- & -- \\
-AD proximity studies \cite{fang2021sildenafil,csbj2023stages,lqt2025ad} & AD single-drug repurposing & \checkmark & -- & -- & -- \\
-Isakov et al.\ \cite{isakov2015optimised} & Optimized CPU SA for Ising models & -- & -- & \checkmark & -- \\
-Cook et al.\ \cite{cook2020kvertex} & XY-mixer QAOA, cardinality constraint & -- & -- & -- & \checkmark \\
-Ramos et al.\ \cite{ramos2025quantum} & Combination QUBO, simulated quantum annealing & -- & \checkmark & -- & -- \\
-\textbf{This work} & AD combination QUBO; exact search on CPU and GPU; SA on scalar, AVX2 and CUDA; QAOA and Sub-QUBO decomposition vs.\ exact & \checkmark & \checkmark & \checkmark & \checkmark \\
+Random numbers & Philox4x32-10, 1 block per step & 8 blocks per call, structure of arrays; \texttt{vpmuludq}, \texttt{vpsrlq}, \texttt{vpblendd}; carry via \texttt{vpcmpgtd} & steps \\
+Slot choice & $(r\cdot\text{bound})\gg32$ & high halves of 8 products (\texttt{vpmuludq}, \texttt{vpblendd}) & steps \\
+Threshold $T\,L[r_2\gg20]$ & table load, multiply & \texttt{vpsrld}, \texttt{vgatherdps}, \texttt{vmulps} & steps \\
+$\Delta E$ and test & 3 loads, 2 subtractions, 2 compares & 5 gathers, 2 \texttt{vsubps}, \texttt{vcmpps}, \texttt{vmovmskps}, \texttt{tzcnt} (speculative) & steps \\
+Walk after a commit & --- & scalar \texttt{vsubss}, \texttt{vcomiss} & sequential \\
+$g$ update & loop over $n$ & \texttt{vmovaps}, \texttt{vsubps}, \texttt{vaddps}; 4 ymm (32 drugs) per iteration & drugs \\
+Refresh (every 1,000 accepts) & recompute $g$, $E$ & 32 drugs per pass; $O(k^2)$ energy kept scalar & drugs \\
+Best-team copy & loop over $k$ & \texttt{vmovdqu} plus \texttt{vpmaskmovd} tail & drugs \\
+Commit, start team, $O(n^2)$ setup & scalar & scalar & --- \\
 \bottomrule
-\end{tabularx}
+\end{tabular}
 \end{table*}
 
-The pieces exist separately (\cref{tab:gap}): a validated network principle for combinations, AD-specific proximity studies, fast parallel annealing, constraint-preserving QAOA, and one quantum-annealing study of combination QUBOs outside AD. What is missing is (a) a validated AD combination QUBO, (b) a controlled comparison of one combination search across scalar, SIMD and SIMT hardware, and (c) a measurement of gate-model QAOA against exact optima on these biology-derived instances.
+\emph{Why decisions are identical.} Four properties make the AVX2 accept/reject sequence equal to the scalar one for every seed. (i) The random numbers of step $t$ are a pure function of (seed, stream, chain, $t$), so the next eight steps can be drawn early without changing them. (ii) If lane $m$ is the first accepted lane of a batch, lanes $0,\dots,m-1$ saw exactly the state the scalar loop would have seen and would also have been rejected; lane $m$ is committed exactly as in the scalar code, and later lanes are re-judged against the new state. (iii) Every float operation is the scalar one on the same operands in the same order, $(g_j-g_i)-\lambda P_{ij}$, $g+(\lambda P_{j}-\lambda P_{i})$ and $T\cdot L$, with no fused multiply--add and no reassociation, on inputs rounded from double to float identically. (iv) Compares use ordered, quiet predicates, so a NaN rejects, as in C. The guarantee therefore rests on IEEE-754 operation order, not on the integer arithmetic mode planned in the proposal.
 
-% =====================================================================
-\section{Problem Formulation}
-\label{sec:formulation}
-% Adapted from proposal appendices/formulation.tex.
-
-\subsection{Network quantities}
-
-Let $G=(V,E)$ be the interactome (largest connected component) and $d(u,v)$ the shortest-path length. For drug $i$ with target set $T_i\subseteq V$ and AD module $S$, the closest distance and its standardized score are \cite{guney2016network}
-\begin{equation}
-d_c(S,T_i)=\frac{1}{|T_i|}\sum_{t\in T_i}\min_{s\in S} d(t,s), \qquad z_i=\frac{d_c(S,T_i)-\mu_i}{\sigma_i},
-\end{equation}
-where $\mu_i,\sigma_i$ come from degree-matched random target sets. For two target sets $A=T_i$, $B=T_j$, the network separation is \cite{menche2015uncovering,cheng2019combinations}
-\begin{equation}
-s_{AB}=\langle d_{AB}\rangle-\frac{\langle d_{AA}\rangle+\langle d_{BB}\rangle}{2}.
-\end{equation}
-
-\subsection{Rewards and penalties}
-
-Drug $i$ is eligible if it has at least one target in $G$ and $z_i<0$; drugs not closer than chance are excluded rather than given negative rewards. The reward is $w_i=\min(-z_i,z_{\max})/\max_j\min(-z_j,z_{\max})\in(0,1]$ with $z_{\max}=10$. The penalty is $P_{ij}=\max(0,-s_{ij})$, normalized to $[0,1]$. $P$ penalizes \emph{target overlap in the network}, which Cheng et al.\ associated with non-efficacious pairs \cite{cheng2019combinations}. It is not a measure of adverse interactions, synergy or pharmacokinetic interference.
-
-\subsection{The constrained problem}
-
-With $x_i\in\{0,1\}$ ($x_i=1$: drug $i$ selected),
-\begin{equation}
-\min_{\bx}\ f(\bx)=-\sum_{i}w_ix_i+\lambda\sum_{i<j}P_{ij}x_ix_j \quad\text{s.t.}\quad \sum_i x_i=k.
-\label{eq:constrained}
-\end{equation}
-This is the problem every solver is judged on. The classical solvers search only valid $k$-subsets, so they need no penalty.
-
-\subsection{Penalty QUBO and Ising form}
-
-For QAOA, adding $A(\sum_i x_i-k)^2$ and using $x_i^2=x_i$ gives $E(\bx)=\sum_i a_ix_i+\sum_{i<j}b_{ij}x_ix_j+c$ with
-\begin{equation}
-a_i=-w_i+A(1-2k),\quad b_{ij}=\lambda P_{ij}+2A,\quad c=Ak^2.
-\label{eq:qubo}
-\end{equation}
-
-\textbf{Proposition (penalty bound).} Let $w_{\max}=\max_i w_i$ and $R_{\max}=\max_i\sum_{j\ne i}P_{ij}$. If $A>\max(w_{\max},\lambda R_{\max})$, every $\bx$ with $\sum_ix_i\ne k$ has a single-bit neighbor with strictly lower $E$, so every global minimizer of $E$ satisfies the constraint and minimizes \eqref{eq:constrained}.
-
-\textit{Proof.} Let $m=\sum_ix_i$. If $m>k$, turning off any selected $i$ changes $f$ by at most $w_{\max}$ and the penalty by $A[1-2(m-k)]\le -A$. If $m<k$, turning on any unselected $i$ changes $f$ by at most $\lambda R_{\max}$ and the penalty by $A[2(m-k)+1]\le -A$. In both cases the total change is negative. On the constraint set the penalty is zero, so $E=f$. $\square$
-
-We use $A=\alpha\max(w_{\max},\lambda R_{\max})$ with multiplier $\alpha=1.1$ by default (also $2$ and $4$ in tests). With $x_i=(1-z_i)/2$ the QUBO maps to $H=\sum_i h_iZ_i+\sum_{i<j}J_{ij}Z_iZ_j+C$, where $J_{ij}=b_{ij}/4$, $h_i=-a_i/2-\tfrac14\sum_{j\ne i}b_{ij}$, and the offset $C$ is stored so decoded energies equal $f$.
-
-% =====================================================================
-\section{System Architecture}
-\label{sec:arch}
-% Source: docs/overview.md, docs/architecture.md.
-
-The pipeline has five stages (\cref{fig:pipeline}): \emph{collect} (live, cited public APIs with every raw response cached under a SHA-256 manifest), \emph{consolidate} (one solver-ready instance: $n$, $w$, $P$, $k$, $\lambda$), \emph{solve} (dispatch to the requested backends), \emph{grade}, and \emph{compare}. Python orchestrates; each solver is a native extension (pybind11, or a separate worker process for CUDA-Q) behind one typed boundary: a \texttt{ModuleConfig} goes in and a \texttt{RunResultsMessage} comes out. Downstream code never needs to know which backend produced a result.
-
-The key design rule is that \textbf{no solver grades its own answer}. A shared judge recomputes $f(\Sel)$ in double precision for every result, rejects any result whose size is not $k$ or whose reported and recomputed energies disagree, and, when requested, compares it with the exact optimum and tie count.
-
-\begin{figure}[t]
-\centering
-\fbox{\parbox{0.92\columnwidth}{\centering\small
-collect (DGIdb, NCBI, STRING) $\rightarrow$ consolidate ($w$, $P$) $\rightarrow$ solve (exact\_cpu $\mid$ exact\_cuda $\mid$ scalar $\mid$ avx2 $\mid$ cuda $\mid$ cuda\_warp $\mid$ qaoa) $\rightarrow$ grade (judge, oracle) $\rightarrow$ compare (timing, TTS)}}
-\caption{Pipeline. \todo{Replace with a proper TikZ or vector diagram.}}
-\label{fig:pipeline}
-\end{figure}
-
-% =====================================================================
-\section{Parallel Algorithms}
-\label{sec:parallel}
-% Adapted from proposal sections/methodology.tex and appendices/classical_solvers.tex,
-% updated to match what was built (docs/modules/*.md).
-
-\subsection{Exact search: C++ oracle}
-
-\texttt{exact\_cpu} enumerates every $k$-subset in lexicographic order, scores it in double precision, and returns the best energy, the lexicographically smallest optimal team and the number of tied optima. It costs $O(\binom{n}{k}k^2)$ and is the reference every other backend is checked against.
-
-\subsection{Exact search on CUDA}
-
-The $\binom{n}{k}$ combinations are numbered $0,\dots,\binom{n}{k}-1$ and split into equal slices, one per GPU thread. Each thread decodes its first combination with the combinatorial number system, walks its slice in lexicographic order, and keeps its best (energy, index, tie count). A warp-level minimum (\texttt{\_\_shfl\_down\_sync}), then a block-level minimum in shared memory, then a final minimum on the host combine the results. Scores are kept in FP64 on purpose, so that energy and tie count agree with the oracle bit for bit.
-
-\subsection{Simulated annealing with swap moves}
-
-Each chain holds exactly $k$ drugs and repeatedly proposes swapping one chosen drug $i$ for one unchosen drug $j$. A helper array $g_v=-w_v+\lambda\sum_{l\in\Sel}P_{vl}$ makes the energy change of any swap an $O(1)$ calculation,
-\begin{equation}
-\Delta E=g_j-g_i-\lambda P_{ij},
-\end{equation}
-and an accepted swap updates every entry,
-\begin{equation}
-g\leftarrow g+\lambda P_{:,j}-\lambda P_{:,i},
-\label{eq:gupdate}
-\end{equation}
-an add and a subtract over two columns of $\lambda P$. This is the line SIMD and SIMT accelerate (\cref{alg:sa}). Temperatures fall geometrically from $T_0$ to $T_1$ over $S$ sweeps; one sweep is $n$ proposals. Random numbers come from Philox4x32-10 \cite{salmon2011parallel}, keyed by (seed, chain, step), so every platform draws the same stream.
+\emph{Adaptive speculative evaluation.} A first design re-ran the full 8-lane, 5-gather evaluation after every commit. Each re-evaluation is a dependent chain two gathers deep, which the developers estimate at about 50 cycles, and when many proposals are accepted this lost to GCC's auto-vectorized scalar code (Section~\ref{sec:ablation}). The final kernel (Algorithm~\ref{alg:avx}) starts a batch with the speculative pass only if the previous batch accepted at most one proposal, and after any commit it walks the remaining lanes with scalar loads. Both paths are exact, so the choice affects only speed.
 
 \begin{algorithm}[t]
-\caption{Swap-move SA, one chain (the same logic on every platform)}
-\label{alg:sa}
-\small
+\caption{Exact batched SA with adaptive speculative evaluation (one chain, AVX2)}
+\label{alg:avx}
+\footnotesize
 \begin{algorithmic}[1]
-\State random team of $k$ drugs; compute $g$; $E\gets f(\Sel)$
-\For{sweep $s=0,\dots,S-1$}
-  \For{$q=1,\dots,n$}
-    \State $(r_0,r_1,r_2,\cdot)\gets\textsc{Philox}(\text{seed},\text{chain},\text{step})$
-    \State $i\gets \texttt{in}[r_0 \bmod k]$;\ $j\gets \texttt{out}[r_1 \bmod (n-k)]$
-    \State $\Delta E\gets g_j-g_i-\lambda P_{ij}$
-    \If{$\Delta E\le 0$ \textbf{or} $\Delta E < T_s\cdot L[r_2]$} \Comment{$L$: table of $-\ln u$}
-      \State $g\gets g+\lambda(P_{:,j}-P_{:,i})$ \Comment{vectorized}
-      \State swap $i,j$;\ $E\gets E+\Delta E$;\ track best
-    \EndIf
-  \EndFor
-\EndFor
+\STATE $t\gets0$; $a_{\text{prev}}\gets0$
+\FOR{$s=0$ \TO $S-1$}
+  \STATE $T\gets T_s$
+  \FOR{$q=0$ \TO $n-1$ \textbf{step} 8}
+    \STATE $B\gets\min(8,n-q)$; $a\gets0$; $p\gets0$
+    \STATE \textbf{for all lanes} $l<8$: $(r_0,r_1,r_2)\gets$ Philox(seed; $t+l$, $c$); slots $a_l,b_l$; $\theta_l\gets T\,L[r_2\gg20]$
+    \IF{$a_{\text{prev}}\le1$}
+      \STATE \textbf{for all lanes}: gather $i_l,j_l,g_{i_l},g_{j_l},\lambda P_{i_lj_l}$; $\Delta E_l\gets(g_{j_l}-g_{i_l})-\lambda P_{i_lj_l}$
+      \STATE $M\gets\{l<B:\Delta E_l\le0\ \vee\ \Delta E_l<\theta_l\}$ \hfill (\texttt{vmovmskps})
+      \STATE \textbf{if} $M=\emptyset$ \textbf{then} $p\gets B$ \textbf{else} $m\gets\textsc{tzcnt}(M)$; \textsc{Commit}($m$); $p\gets m+1$
+    \ENDIF
+    \FOR{$l=p$ \TO $B-1$}
+      \STATE recompute $\Delta E_l$ with scalar loads; \textbf{if} $\Delta E_l\le0\vee\Delta E_l<\theta_l$ \textbf{then} \textsc{Commit}($l$)
+    \ENDFOR
+    \STATE $t\gets t+B$; $a_{\text{prev}}\gets a$
+  \ENDFOR
+\ENDFOR
+\STATE \textsc{Commit}($l$): swap $i_l$, $j_l$ in the team; $E\gets E+\Delta E_l$; save the team if $E<E_{\text{best}}$; $g\gets g+(\lambda P_{j_l,:}-\lambda P_{i_l,:})$; $a\gets a+1$; refresh $g,E$ every 1,000 accepts
 \end{algorithmic}
 \end{algorithm}
 
-\subsection{SA in AVX2 assembly}
+\subsection{Planned CUDA kernels}
+Three kernels are designed but not implemented. \texttt{exact\_search} gives each thread a slice of combination numbers, decodes the slice start with the combinatorial number system, walks the slice incrementally, and reduces (energy, index, tie count) with warp shuffles and a block minimum. \texttt{sa\_v1} runs one chain per thread with $g$ stored chain-interleaved ($g[v\cdot R+t]$) so neighbouring threads read neighbouring addresses. \texttt{sa\_v2} runs one chain per warp, four chains per 128-thread block, with $g$ in shared memory; lane~0 decides, broadcasts with \texttt{\_\_shfl\_sync}, and on acceptance all 32 lanes update $g$ with coalesced row reads. The same Philox counters and float operation order would make CUDA decisions comparable with the CPU ones. The planned GPU, per the submitted proposal, is an NVIDIA GeForce RTX 5070~Ti (16~GB). \todo{CUDA exact-search, sa\_v1 and sa\_v2 implementation, hardware details and decision-identity test pending}
 
-The \texttt{avx2} backend runs the whole chain loop in hand-written NASM using 256-bit \texttt{ymm} registers. It vectorizes three things: (1) the $g$ update \eqref{eq:gupdate}, eight FP32 lanes per instruction over 32-byte-aligned, padded columns of $\lambda P$; (2) an 8-lane Philox that generates eight proposals' random numbers at once; and (3) an 8-wide \emph{speculative} pass, used when the previous batch accepted at most one proposal, that gathers $g_i$, $g_j$ and $\lambda P_{ij}$ for eight upcoming proposals, computes eight $\Delta E$ and eight accept tests, and jumps to the first accepted lane with \texttt{vmovmskps} and \texttt{tzcnt}. In the cold, mostly-rejecting part of the anneal one pass decides eight steps; it adds 60\% throughput there (380 vs.\ 236 Msteps/s at $T=0.001$). Every float operation matches the scalar C backend in order, with no FMA contraction or reassociation, so for a fixed seed the two make identical accept/reject decisions; this is checked by the cross-platform trace test (T7). \todo{Add the core \texttt{ymm} loop listing from \texttt{src/asm/sa\_avx2.asm} (10--15 lines).}
+\subsection{Planned QAOA}
+For QAOA the constraint must be handled inside the circuit. A penalty $A(\sum_ix_i-k)^2$ gives a QUBO with $a_i=-w_i+A(1-2k)$, $b_{ij}=\lambda P_{ij}+2A$ and $c=Ak^2$, mapped to an Ising Hamiltonian by $x_i=(1-z_i)/2$. If $A>\max(w_{\max},\lambda R_{\max})$ with $R_{\max}=\max_i\sum_{j\ne i}P_{ij}$, every pattern with the wrong count has a single-bit neighbour of strictly lower energy, so every global minimum is a valid optimum of~(\ref{eq:obj}). The standard penalty QAOA \cite{farhi2014qaoa} is the baseline. The constraint-preserving variant starts from the Dicke state $|D^n_k\rangle$ \cite{bartschi2019dicke} and replaces the $R_X$ mixer with XY mixers \cite{hadfield2019qaoa,wang2020xy}, following Cook \emph{et al.} \cite{cook2020kvertex}; every sample is then valid and no penalty is needed. Circuits will be CUDA-Q kernels on the cuStateVec-based \texttt{nvidia} target \cite{kim2023cudaq,bayraktar2023cuquantum} in single precision for $n\in\{8,\dots,24\}$, depth $p\le5$, with COBYLA angle tuning and 8,192 shots. Reported metrics are valid share, optimum share and approximation quality against exact optima. With $n=3$ real drugs these runs would need synthetic instances. No quantum speedup is claimed. The QUBO/Ising builder and its tests are not yet implemented. \todo{QAOA (penalty and Dicke plus XY) implementation and results pending}
 
-\subsection{SA on CUDA}
-\label{sec:cudasa}
+\subsection{Benchmark protocol}
+Measurements use an Intel Core Ultra 7 265KF (Arrow Lake; 8 performance and 12 efficiency cores, 3~MB L2 per performance core, 30~MB L3, AVX2 without AVX-512 \cite{intel265kf}) under Windows~11 Pro, with MinGW-w64 GCC~16.1 and NASM~3.02. The benchmark thread is pinned to a performance core (highest efficiency class) at high priority. The scalar baseline is \texttt{sa\_scalar.c} compiled with \texttt{-O2 -fno-tree-vectorize} (proposal decision D4); a second copy compiled with GCC \texttt{-O3 -march=native} is reported as ``auto-vec''. Instances use $\lambda=1$, SA seed 2026 and one chain, with $n\in\{64,\dots,2048\}$ and $k\in\{3,5,8\}$. The standard schedule ($T_0=2$, $T_1=0.02$) runs about $4\times10^6$ proposals (``full mode''); cold ($T=0.001$) and hot ($T=8$) constant-temperature runs use about $10^6$ (``quick mode''). Each backend is timed for the full run and for a one-sweep run, each the best of 3 repetitions. Annealing-loop throughput is $(S-1)\,n/(t_{\text{full}}-t_{\text{one sweep}})$, which removes the $O(n^2)$ setup; end-to-end time is one complete solver call. Every row also checks that all backends return the same best energy, accept count, proposal count and best team. Kernel microbenchmarks time the $g$ update and Philox in isolation.
 
-Two kernels run $R$ independent chains of \cref{alg:sa}. \textbf{Version~1} (\texttt{cuda}) runs one chain per thread, 128 chains per block, with $g$ and the team arrays in global memory laid out chain-interleaved ($g[v\cdot R+t]$), so the 32 threads of a warp touch 32 consecutive words for the same $v$. \textbf{Version~2} (\texttt{cuda\_warp}) runs one chain per warp, four chains per 128-thread block, with $g$ in shared memory when $4n$ floats fit (up to $n=6{,}144$ with the opt-in limit) and in global memory otherwise. All 32 lanes compute the same Philox draw, proposal and decision, so control flow is uniform and no shuffles are needed. On an accepted swap the lanes update $g$ together, lane $\ell$ handling entries $\ell,\ell+32,\dots$, so each row of $\lambda P$ is read with coalesced 128-byte transactions; two \texttt{\_\_syncwarp()} calls separate the reads of $g_i,g_j$ from the update and the update from the next proposal. Both kernels repeat the scalar code operation for operation: the same Philox stream keyed by (seed, chain, step), the same float expressions, the same host-built temperature and $-\ln u$ tables, the same rebuild of $g$ every 1{,}000 accepted swaps, and \texttt{--fmad=false}. The winning chain is chosen on the host by its exact FP64 energy. Version~1 has no redundant work but each thread streams its \emph{own} two rows of $\lambda P$ per accepted swap, which no layout of $g$ can coalesce; version~2 coalesces those reads but repeats each rejected step on 32 lanes.
+\subsection{Correctness tests}
+Kernel tests compare AVX2 with scalar C bit for bit: Philox (three published known-answer vectors plus 208 counters in all lanes, including carry and $2^{64}$ wrap cases), the $g$ update (71 lengths, 0--560) and the refresh (11 sizes, every $k$). The decision test (T7) runs 21 $(n,k)$ pairs in three regimes (63 configurations, three chains each, every step traced) and requires identical accept/reject traces, counters, best energies and best teams. Further tests cover two long runs crossing many refreshes, brute-force optima on 20 small instances, sideways moves at a denormal temperature, input validation, and the Python binding (54 tests). The proposal's QUBO, penalty-bound, integer-mode and Ising tests (T1, T3--T5) are planned.
 
-\subsection{QAOA on CUDA-Q}
-
-The \texttt{qaoa} backend is native C++ compiled with \texttt{nvq++} and runs on CUDA-Q's \texttt{nvidia} target (cuStateVec, FP32). The circuit starts in $|+\rangle^{\otimes n}$; each of $p$ layers applies $R_Z(2\gamma h_i)$ on every qubit, a $ZZ$ rotation (CX--$R_Z(2\gamma J_{ij})$--CX) on every pair, and $R_X(2\beta)$ on every qubit. For $p=1$ the angles start from the best point of a $20\times20$ grid and are refined by COBYLA; for $p>1$, from INTERP \cite{zhou2020qaoa} plus two random starts, with at most 300 evaluations each. After tuning, 8{,}192 shots are drawn; the result is the best \emph{valid} sample (exactly $k$ ones), never repaired. Because the penalty couples every pair, each layer has $\binom{n}{2}$ two-qubit rotations, and the state vector limits one circuit to 26 qubits on our GPU.
-
-\subsection{Sub-QUBO decomposition}
-
-To go past 26 qubits, the decomposed solver keeps a valid global team and repeatedly solves an $m$-qubit window around it. It starts from a greedy team (add the drug that lowers $f$ most, $k$ times) or a random team. Each window is the current team plus $m-k$ outsiders: half with the lowest $g_j$ (the energy change if $j$ joined) and half random, seeded per round. All other drugs are fixed to 0 and folded into the window's QUBO, which must still choose exactly $k$, so the current team is one of its valid answers. The window is solved by the unchanged QAOA solver, and its best valid sample replaces the team only if it lowers the global energy, so the energy never increases. Rounds stop after three without improvement or after 20 rounds. The method is related to qbsolv \cite{booth2017partitioning}.
-
-\subsection{What is not parallelized}
-
-Data collection and identifier mapping; the degree-matched $z$-score sampling and separation table (breadth-first search on a 625-node graph); construction of $\lambda P$ and the QUBO, whose $O(n^2)$ copy shows up in end-to-end SA times at large $n$; the COBYLA angle loop on the CPU; and analysis and plotting.
-
-% =====================================================================
-\section{Experimental Setup}
-\label{sec:setup}
-
-\subsection{Data}
-
-Drug--target interactions come from DGIdb \cite{freshour2021dgidb}, gene identifiers and the curated AD module (16 genes, e.g.\ \textit{APP}, \textit{PSEN1}, \textit{PSEN2}, \textit{APOE}, \textit{MAPT}) from NCBI Gene, and the interactome from STRING \cite{szklarczyk2023string} at confidence $\ge 400$, restricted to its largest connected component: 625 genes and 14{,}738 interactions, with all 16 AD genes present. Raw responses are frozen with a SHA-256 manifest. Of 38 candidate drugs (approved AD drugs and repurposed agents from the pipeline reviews \cite{cummings2025pipeline,cummings2026pipeline}), 21 are eligible ($z<0$) in the main dataset and 16 in the all-targets variant. $z$-scores use 200 degree-matched random target sets in 5 degree bins, seed 1234. \todo{Define the two datasets precisely: what ``no PK genes'' removes (pharmacokinetic enzyme and transporter targets?) versus ``all targets''.} \todo{Note that STRING is a substitute for the Cheng et al.\ interactome named in the proposal and discuss its effect.}
-
-Synthetic instances draw $w\in(0.1,1]$ and $P\in[0,1]$ uniformly, for $n$ from 16 to 64 (QAOA), up to 200 (exact search), and up to 16{,}384 (SA kernels).
-
-\subsection{Hardware and software}
-
-\begin{table}[t]
-\centering
-\small
-\caption{Hardware and software.}
-\label{tab:hw}
-\begin{tabularx}{\columnwidth}{>{\raggedright\arraybackslash}p{1.8cm}X}
-\toprule
-Backend & Platform \\
-\midrule
-scalar, avx2 & Intel Core Ultra 7 265KF (Arrow Lake), pinned to one P-core; Windows 11; MinGW-w64 GCC 16.1; NASM 3.02 \\
-exact\_cuda, cuda, cuda\_warp & NVIDIA GeForce RTX 3050 Ti Laptop GPU (Ampere GA107, 20 SMs, 4 GB, max SM clock 2.1 GHz); CUDA 13.4, driver 620.70; host AMD Ryzen 5 5600H; Arch Linux \\
-scalar (GPU comparisons), exact\_cpu & AMD Ryzen 5 5600H, one core, same laptop; GCC, \texttt{-O2 -fno-tree-vectorize} \\
-qaoa & RTX 3050 Ti Laptop; CUDA-Q 0.17.0; Arch Linux \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-Every speedup in this paper compares two backends on the \emph{same} machine: AVX2 against scalar on the Core Ultra desktop, and every GPU backend against scalar or \texttt{exact\_cpu} on the Ryzen laptop. The AVX2 backend is Windows-only (NASM \texttt{win64}), so AVX2 and CUDA are not compared directly.
-
-\subsection{Metrics}
-
-\begin{itemize}
-\item \textbf{Correctness}: the judge's verdict, optimality against the exact oracle, and tie count.
-\item \textbf{Time}: $t_{\text{kernel}}$, the native solve only, excluding Python and process overhead.
-\item \textbf{Speedup}: same-machine ratio of times. \emph{Kernel} speedups compare native solve times only; \emph{annealing-rate} speedups compare proposals per second measured as the difference between an 11-sweep and a 1-sweep run, which removes fixed set-up costs on every platform; \emph{end-to-end} times include set-up and transfers and are labeled as such.
-\item \textbf{Energy}: GPU power sampled with \texttt{nvidia-smi} (\texttt{power.draw.instant}, every 20~ms) while a configuration runs back to back for $\ge 2$~s, integrated with the trapezoid rule and divided by the number of runs. We report \emph{total} energy and \emph{dynamic} energy, which subtracts the idle power measured once after a cool-down. CPU energy would come from RAPL, which was not readable without root on our system.
-\item \textbf{Time to solution} (TTS99): $t_{\text{run}}\cdot\lceil \ln 0.01/\ln(1-p_{\text{succ}})\rceil$, with $p_{\text{succ}}$ the share of seeds reaching the optimum.
-\item \textbf{QAOA}: optimal rate, mean energy gap $E-E_{\text{opt}}$, valid-shot share, and, for decomposition, the share of the starting team's gap that the rounds close.
-\end{itemize}
-
-% =====================================================================
 \section{Results}
-\label{sec:results}
-
-\subsection{Correctness across platforms}
-
-\begin{table}[t]
-\centering
-\small
-\caption{Correctness checks. All passed.}
-\label{tab:correctness}
-\begin{tabularx}{\columnwidth}{>{\raggedright\arraybackslash}p{2.6cm}X}
-\toprule
-Check & Result \\
-\midrule
-exact\_cpu vs.\ Python oracle & same best team and tie count \\
-exact\_cuda vs.\ exact\_cpu & same team, energy (bit for bit) and tie count \\
-scalar vs.\ avx2 (T7) & identical decisions, best team, energy and accept count for a fixed seed \\
-scalar vs.\ cuda, cuda\_warp (T7) & identical decisions of every chain, best team, energy and counters, 10 configurations incl.\ $n=2{,}500$ and hot/cold runs \\
-QUBO, all $2^{16}$ patterns & minimizer valid and equal to exact search ($k\in\{3,5\}$, $\alpha\in\{1.1,2,4\}$) \\
-SA on real data & optimal for $k\in\{2,3,4,7\}$, $n=21$ \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-\Cref{tab:correctness} summarizes the verification. Every heuristic result reported below was graded by the judge against the exact optimum.
-
-\subsection{SIMD: AVX2 versus scalar SA}
+\subsection{Kernel microbenchmarks}
+Table~\ref{tab:kernels} shows the isolated kernels. The $g$ update is 4.0--7.6$\times$ faster than the scalar loop. Its working set ($12n$ bytes) stays in cache, so these are best-case, cache-resident figures, not application speedups. Eight-wide Philox is 3.69$\times$ faster (7.62 vs.\ 2.07~ns per block); the even-lane-only \texttt{vpmuludq} multiply costs extra shuffles, which keeps it below 8$\times$.
 
 \begin{table}[t]
+\caption{Kernel microbenchmarks (GCC 16.1, best of 3)}
+\label{tab:kernels}
 \centering
-\small
-\caption{AVX2 SA speedup (single chain, $k=5$, million proposals/s).}
-\label{tab:avx2}
-\begin{tabular}{rrrrrr}
+\footnotesize
+\begin{tabular}{@{}rrrrr@{}}
 \toprule
-$n$ & scalar & auto-vec & AVX2 & vs.\ scalar & vs.\ auto-vec \\
+$n$ & scalar (ns/update) & AVX2 (ns/update) & speedup & AVX2 GB/s \\
 \midrule
-64   & 55.5 & 82.3 & 120.6 & 2.17$\times$ & 1.47$\times$ \\
-128  & 48.0 & 76.2 & 119.3 & 2.48$\times$ & 1.57$\times$ \\
-256  & 35.6 & 62.1 & 107.8 & 3.03$\times$ & 1.74$\times$ \\
-512  & 23.2 & 53.2 & 79.3  & 3.42$\times$ & 1.49$\times$ \\
-1024 & 13.1 & 34.9 & 46.9  & 3.58$\times$ & 1.35$\times$ \\
-2048 & 6.3  & 15.4 & 18.6  & 2.98$\times$ & 1.21$\times$ \\
+64 & 15.8 & 3.7 & 4.22$\times$ & 274.2 \\
+256 & 54.9 & 7.9 & 6.98$\times$ & 520.7 \\
+1024 & 207.9 & 27.2 & 7.64$\times$ & 602.3 \\
+2048 & 410.3 & 59.0 & 6.95$\times$ & 555.3 \\
+4096 & 835.1 & 130.2 & 6.41$\times$ & 503.4 \\
+16384 & 4035.1 & 1009.3 & 4.00$\times$ & 259.7 \\
+\midrule
+\multicolumn{5}{@{}l}{Philox4x32-10: 7.62 vs.\ 2.07 ns/block, 3.69$\times$} \\
 \bottomrule
 \end{tabular}
+
+\smallskip
+\parbox{\columnwidth}{\scriptsize GB/s counts 3 loads and 1 store of $n$ floats per update.}
 \end{table}
 
-The $g$-update kernel alone is 4.2$\times$ faster at $n=64$, peaks at 7.6$\times$ at $n=1024$, and falls to 4.0$\times$ at $n=16{,}384$, where it is memory-bound. The 8-lane Philox is 3.7$\times$ faster per block. Over the whole annealing loop (\cref{tab:avx2}), AVX2 is 2.2--3.7$\times$ faster than scalar across $k\in\{3,5,8\}$ and 1.2--1.7$\times$ faster than GCC's \texttt{-O3 -march=native} auto-vectorized build. In the cold regime ($T=0.001$, almost nothing accepted) the gain is 3.2--4.3$\times$, driven by the 8-wide Philox and speculative test; in the hot regime ($T=8$, about 95\% accepted) it is 2.9--4.0$\times$, driven by the $g$ update. \todo{Add a figure of loop speedup vs.\ $n$ from \texttt{bench/sa\_bench.c} output.}
-
-\subsection{SIMT: CUDA versus C++ exact search}
+\subsection{Annealing-loop throughput}
+Table~\ref{tab:standard} gives the standard schedule at $k=5$ (about 23\% of proposals accepted). Across all 18 configurations ($k\in\{3,5,8\}$, acceptance 18.8--29.1\%), AVX2 runs the annealing loop 2.16--3.68$\times$ faster than the scalar baseline and 1.18--1.74$\times$ faster than auto-vec, and all three builds return the same best team, energy, accept count and proposal count in every row. Per proposal at $k=5$, the costs are 18.0, 12.2 and 8.3~ns (scalar, auto-vec, AVX2) at $n=64$, and 159.8, 64.9 and 53.8~ns at $n=2048$. The advantage over auto-vec peaks at $n=256$ and narrows to 1.21$\times$ at $n=2048$.
 
 \begin{table}[t]
+\caption{Standard schedule, $k=5$: annealing-loop throughput (Msteps/s, GCC 16.1, one chain, $\approx4\times10^6$ proposals, best of 3)}
+\label{tab:standard}
 \centering
-\small
-\caption{Exact search: median kernel time of 5 runs, idle GPU, same laptop.}
-\label{tab:exact}
-\begin{tabular}{rrrrrr}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}rrrrrrrr@{}}
 \toprule
-$n$ & $k$ & $\binom{n}{k}$ & exact\_cpu & exact\_cuda & speedup \\
+$n$ & acc. & scalar & auto-vec & AVX2 & vs.\ scalar & vs.\ auto & E2E \\
 \midrule
-30  & 5 & 142{,}506 & 2.07 ms & 0.42 ms  & 4.9$\times$ \\
-40  & 8 & 76.9 M    & 1.55 s  & 90.5 ms  & 17.1$\times$ \\
-100 & 4 & 3.92 M    & 26.2 ms & 1.70 ms  & 15.5$\times$ \\
-200 & 3 & 1.31 M    & 5.85 ms & 0.42 ms  & 13.9$\times$ \\
+64 & 23.7\% & 55.5 & 82.3 & 120.6 & 2.17$\times$ & 1.47$\times$ & 2.17$\times$ \\
+128 & 23.5\% & 48.0 & 76.2 & 119.3 & 2.48$\times$ & 1.57$\times$ & 2.48$\times$ \\
+256 & 23.3\% & 35.6 & 62.1 & 107.8 & 3.03$\times$ & 1.74$\times$ & 3.01$\times$ \\
+512 & 23.4\% & 23.2 & 53.2 & 79.3 & 3.42$\times$ & 1.49$\times$ & 3.38$\times$ \\
+1024 & 23.4\% & 13.1 & 34.9 & 46.9 & 3.58$\times$ & 1.35$\times$ & 3.42$\times$ \\
+2048 & 23.3\% & 6.3 & 15.4 & 18.6 & 2.98$\times$ & 1.21$\times$ & 2.77$\times$ \\
 \bottomrule
 \end{tabular}
+
+\smallskip
+\parbox{\columnwidth}{\scriptsize E2E: end-to-end AVX2 speedup over scalar, including the $O(n^2)$ setup. All rows: identical answers on all three builds.}
 \end{table}
 
-The GPU exact search is 4.9--17$\times$ faster than the C++ oracle (\cref{tab:exact}, \cref{fig:runtime}); the smallest instance has too few teams to fill the GPU. The gain is limited by FP64 throughput, which GeForce cards run at 1/64 of FP32. (An earlier measurement, taken while a QAOA run shared the GPU, gave 3--12$\times$.)
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{40_runtime.pdf}
-\caption{Runtime by platform and instance size.}
-\label{fig:runtime}
-\end{figure}
-
-\subsection{SA on CUDA}
-\label{sec:cudasa-results}
-
-\textbf{Throughput.} \Cref{tab:cudasa} and \cref{fig:cudasa} give the annealing rate against the number of chains $R$. One chain on the GPU is 10--100$\times$ \emph{slower} than one scalar core: a single thread (v1) or warp (v2) cannot hide memory latency. With enough chains the GPU wins. v2 reaches 12.7--22.8$\times$ the scalar rate for $n=64$--$2048$ (at $R=16{,}384$) and saturates by $R\approx 4{,}096$. v1 matches v2 only at $n=64$, where all of $\lambda P$ (16~KB) stays in cache; from $n=256$ on, its uncoalesced row reads leave it 4--9$\times$ behind v2 and only 1.9--5.6$\times$ ahead of scalar. The two kernels make identical decisions, so these are pure throughput differences.
+\subsection{Temperature regimes}
+Table~\ref{tab:regimes} separates the regimes at $k=5$. Over $k\in\{3,5,8\}$, cold runs gain about 3.2--3.3$\times$ over scalar and 2.6--2.9$\times$ over auto-vec\footnote{One cold point, $n=2048$, $k=3$, measured 488.7~Msteps/s (4.31$\times$ over scalar). Its $k=5$ and $k=8$ neighbours run at 358 and 363~Msteps/s, and its anneal lasts about 3~ms against a 25--33~ms setup that is subtracted, so we treat it as a measurement outlier.}. Hot runs gain 2.9--4.0$\times$ over scalar but only 1.14--1.39$\times$ over auto-vec. In the cold regime at $n=2048$, end-to-end speedup falls to 1.20--1.25$\times$ because the short anneal is dominated by setup.
 
 \begin{table}[t]
+\caption{AVX2 annealing-loop speedup by regime, $k=5$ (vs.\ scalar / vs.\ auto-vec)}
+\label{tab:regimes}
 \centering
-\small
-\caption{SA annealing rate (million proposals/s; 11-sweep minus 1-sweep runs, kernel $\ge 0.3$~s). Scalar: one Ryzen 5 5600H core. GPU: RTX 3050 Ti Laptop.}
-\label{tab:cudasa}
-\begin{tabular}{rrrrr}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
 \toprule
-$n$ & scalar & v1, best $R$ & v2, $R=64$ & v2, $R=16{,}384$ \\
+Regime (accepted) & $n=128$ & $n=512$ & $n=2048$ \\
 \midrule
-64   & 38.7 & 649 (4{,}096)  & 230  & 628 \\
-256  & 23.0 & 130 (16{,}384) & 146  & 526 \\
-1024 & 8.71 & 17.2 (4{,}096) & 40.0 & 154 \\
-2048 & 4.13 & 7.88 (4{,}096) & 18.6 & 52.5 \\
+Cold, $T=0.001$ ($\approx$0\%) & 3.19 / 2.63 & 3.22 / 2.65 & 3.16 / 2.94 \\
+Standard, $T$ 2$\to$0.02 ($\approx$23\%) & 2.48 / 1.57 & 3.42 / 1.49 & 2.98 / 1.21 \\
+Hot, $T=8$ ($\approx$95\%) & 2.97 / 1.33 & 4.00 / 1.36 & 2.88 / 1.14 \\
 \bottomrule
 \end{tabular}
+
+\smallskip
+\parbox{\columnwidth}{\scriptsize Cold and hot: quick mode ($\approx10^6$ proposals); standard: full mode ($\approx4\times10^6$). GCC 16.1, best of 3.}
 \end{table}
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=\textwidth]{60_cuda_sa_throughput.pdf}
-\caption{SA annealing rate versus number of chains $R$ for v1 (thread per chain) and v2 (warp per chain) on the RTX 3050 Ti Laptop GPU. Dashed: one scalar core of the Ryzen 5 5600H host.}
-\label{fig:cudasa}
-\end{figure*}
-
-\textbf{Time to answer.} \Cref{tab:tts} compares each platform at its fastest setting over 20 seeds. On the real instance ($n=21$) one scalar chain finds the optimum in 34~$\mu$s, faster than any GPU launch. From $n=64$ on, v2 wins: 1.8$\times$ at $n=64$ and 5.0$\times$ at $n=128$. There, 8 scalar chains of 30 sweeps succeed only 55\% [34--74] of the time, while 64 GPU chains succeed in every run.
+\subsection{Speculation ablation}\label{sec:ablation}
+Table~\ref{tab:ablation} compares the adaptive kernel with a walk-only variant (speculation disabled). Speculation adds 58--61\% at $n\le512$ in the cold regime and 31\% at $n=2048$; on the standard schedule it changes throughput by $-4$\% to $+8$\%, and at $T=0.3$ (about 16\% accepted) it costs 1--4\%. The switching threshold barely matters: values 0, 1, 2, 4 and 99 stay within 2.0\%, 3.2\% and 4.9\% of each other at $n=128$, 512 and 2048 (standard schedule), and 1 was chosen. The first, non-adaptive design was slower than auto-vec: 0.80$\times$ in a hot run at $n=128$ and 0.82--0.86$\times$ end to end at $n=2048$ on the standard schedule. The adaptive design turns these into 1.39$\times$ (hot, $n=128$, $k=3$, annealing loop) and 1.16--1.26$\times$ (end to end, $n=2048$).
 
 \begin{table}[t]
-\centering
-\small
-\caption{SA time to answer (TTS99), each platform at its fastest setting ($R$ chains, $S$ sweeps), 20 seeds. AVX2 runs on a different machine and is not included.}
-\label{tab:tts}
-\begin{tabular}{lrrr}
-\toprule
-$n$, $k$ & scalar & v1 (\texttt{cuda}) & v2 (\texttt{cuda\_warp}) \\
-\midrule
-21, 7 (real) & \textbf{34 $\mu$s} & 823 $\mu$s & 110 $\mu$s \\
-64, 5  & 381 $\mu$s & 2.96 ms & \textbf{214 $\mu$s} \\
-128, 5 & 6.51 ms & 13.4 ms & \textbf{1.30 ms} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\textbf{Energy.} With the GPU busy, it draws 54--61~W against 6.5~W idle (\cref{tab:energy}). Dynamic energy per proposal tracks throughput: v2 needs 105, 458 and 1{,}360~nJ at $n=256$, 1024 and 2048, which is 5.6--7.2$\times$ less than v1. At $n=128$, v2 reaches the optimum with 99\% confidence using 0.070~J of GPU energy per call, against 0.57~J for v1; this per-call figure includes launch overhead. CPU energy could not be measured (RAPL needs root), so we make no CPU-versus-GPU energy claim.
-
-\begin{table}[t]
-\centering
-\small
-\caption{GPU energy per proposal ($R=4{,}096$), \texttt{nvidia-smi} \texttt{power.draw.instant} integrated over $\ge 2$~s. Dynamic = total minus idle (6.47~W).}
-\label{tab:energy}
-\begin{tabular}{rlrrr}
-\toprule
-$n$ & kernel & mean W & total nJ & dynamic nJ \\
-\midrule
-64   & v1 & 53.9 & 84.5  & 74.4 \\
-64   & v2 & 59.4 & 97.4  & 86.8 \\
-256  & v1 & 55.3 & 837   & 739 \\
-256  & v2 & 59.5 & 118   & 105 \\
-1024 & v1 & 59.1 & 3{,}690 & 3{,}290 \\
-1024 & v2 & 60.7 & 513   & 458 \\
-2048 & v1 & 58.7 & 8{,}510 & 7{,}570 \\
-2048 & v2 & 60.6 & 1{,}520 & 1{,}360 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\textbf{Profiling.} \stub{Nsight Systems / Nsight Compute results (\texttt{scripts/profile\_nsight.sh}, summary in \texttt{docs/profiling/nsight\_summary.md}): achieved occupancy, L1/L2 hit rate, DRAM bandwidth and top warp-stall reasons for v1 and v2. Expected: v1 dominated by \texttt{long\_scoreboard} stalls on the scattered $\lambda P$ row reads; v2 by synchronization and redundant issue on rejected steps.}
-
-\subsection{QAOA and Sub-QUBO decomposition}
-
-Rates below carry 95\% Wilson intervals. One full circuit ($p=1$) reached the exact optimum in 21\% [9--43] of 19 runs in the decomposition study and 37\% [26--49] of 60 runs in the $\lambda$ study. It failed completely at $n=16$, $k=3$, where only 0--1\% of shots were valid, and one 24-qubit circuit took 132~s. Decomposition kept every circuit at $\le 12$ qubits up to $n=64$ (\cref{tab:decomp}). From a random start it reached the optimum in 75\% [67--81] of 135 runs and closed 88--100\% of the starting gap; on the real instances, windows of $m\ge 10$ reached it in 96\% [80--99] and 100\% [87--100] of runs. From a greedy start it reached the optimum in all 75 runs (100\% [95--100]), but the greedy team was often already optimal, so random-start runs are the measure of what the QAOA windows contribute. On synthetic instances the random-start optimal rate fell from 60--70\% at $n\le 32$ to 20\% [6--51] at $n=64$ (\cref{fig:decomp}); with 10 runs per size, only the drop between the smallest and largest sizes is outside the intervals' overlap. Each decomposed solve took 2--13~s.
-
-\begin{table}[t]
-\centering
-\small
-\caption{Decomposed QAOA by window size and start.}
-\label{tab:decomp}
-\begin{tabular}{llrrrrr}
-\toprule
-group & start & $m$ & runs & optimal & gap & $t$ (s) \\
-\midrule
-real & greedy & 8  & 25 & 100\% & 0.000 & 2.15 \\
-real & random & 8  & 25 & 80\%  & 0.054 & 3.81 \\
-real & greedy & 10 & 25 & 100\% & 0.000 & 3.02 \\
-real & random & 10 & 25 & 96\%  & 0.011 & 5.04 \\
-real & greedy & 12 & 25 & 100\% & 0.000 & 4.78 \\
-real & random & 12 & 25 & 100\% & 0.000 & 6.86 \\
-synthetic & random & 8  & 30 & 53\% & 0.274 & 3.03 \\
-synthetic & random & 10 & 30 & 53\% & 0.192 & 5.23 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{50_decomp_quality.pdf}
-\caption{Decomposed QAOA: optimal rate and energy gap versus instance size.}
-\label{fig:decomp}
-\end{figure}
-
-\textbf{Ablation: exact windows.} To separate what the decomposition contributes from what QAOA contributes, we reran every random-start configuration with each window solved by enumerating its $\binom{m}{k'}$ valid patterns instead of by a circuit (\texttt{qaoa\_inner="exact"}); the window rule, start team, merge and stopping rule are unchanged, so for a given seed the two variants differ only in the window solver. On all 135 paired runs (same instance, window and seed) the two variants ended at the \emph{same} final energy, optimal in 101 and suboptimal in the same 34. Over 20 seeds the exact-window variant reached the optimum in 79--93\% of real-instance runs and 51--61\% of synthetic runs (\cref{tab:ablation}), within the intervals of the QAOA variant, in about $10^{-4}$~s per solve instead of 3--7~s. On these instances, therefore, the decomposition's success comes from the window rule and the greedy merge, and the QAOA windows, at $\le 12$ qubits with a median of 53\% valid shots (10th--90th percentile 42--59\%), always return what an exact window solve returns.
-
-\begin{table}[t]
-\centering
-\small
-\caption{Decomposition ablation (random start): optimal rate with 95\% Wilson interval.}
+\caption{Adaptive vs.\ walk-only evaluation: AVX2 annealing loop, $k=5$, quick mode (Msteps/s)}
 \label{tab:ablation}
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{llll}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
 \toprule
-group & $m$ & QAOA, 5 seeds & exact, 20 seeds \\
+Regime & $n=128$ & $n=512$ & $n=2048$ \\
 \midrule
-real & 8  & 80\% [61--91] & 79\% [70--86] \\
-real & 10 & 96\% [80--99] & 91\% [84--95] \\
-real & 12 & 100\% [87--100] & 93\% [86--97] \\
-synthetic & 8  & 53\% [36--70] & 51\% [42--60] \\
-synthetic & 10 & 53\% [36--70] & 61\% [52--69] \\
+$T=0.001$: adaptive / walk & 380.1 / 236.2 & 376.9 / 238.7 & 353.8 / 269.5 \\
+Standard: adaptive / walk & 119.0 / 110.6 & 78.7 / 75.4 & 18.4 / 19.2 \\
+$T=0.3$: adaptive / walk & 128.0 / 132.7 & 89.7 / 91.3 & 25.7 / 25.9 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Effect of $\lambda$ and the AD combinations}
-
-On the main dataset ($n=21$), the best pair is rivastigmine + simvastatin ($E=-1.732$), the best triple adds levetiracetam ($E=-2.336$), and the best 4- and 7-drug teams add bupropion, then metformin, liraglutide and baricitinib (\cref{tab:teams}). On both datasets the exact team does not change over $\lambda\in\{0.5,1,2,3,5\}$, because the top-ranked teams have zero overlap penalty. Increasing $\lambda$ does act on redundant pairs: the median percentile of same-mechanism pairs (two cholinesterase inhibitors, two statins) moves from 18.6 at $\lambda=0.5$ to 98.6 at $\lambda=2$. Decomposed QAOA found the exact team in all 60 runs of the $\lambda$ study (100\% [94--100]), and the full circuit in 33--42\% of runs at each $\lambda$, with intervals of about $\pm 25$ points that all overlap, so $\lambda$ has no detectable effect on QAOA's success (\cref{fig:lambda}).
+\subsection{Correctness}
+Table~\ref{tab:correct} summarizes the tests; all pass. In a fault-injection campaign on the first kernel design, 10 deliberate single-site bugs were inserted. Eight were detected directly by a test failure, crash or hang. Two were semantically equivalent: changing the ``$\le$'' of the downhill test to ``$<$'', which matters only when $T\cdot L$ underflows to zero, and a tail mask that copied one spare element. A later sideways-move test at a denormal temperature catches the first of these.
 
 \begin{table}[t]
+\caption{Correctness evidence (scalar C vs.\ AVX2 assembly)}
+\label{tab:correct}
 \centering
-\small
-\caption{Best combinations, $n=21$, $\lambda=1$.}
-\label{tab:teams}
-\begin{tabularx}{\columnwidth}{rX r}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{0.27\columnwidth}p{0.47\columnwidth}p{0.16\columnwidth}@{}}
 \toprule
-$k$ & team & $E$ \\
+Test & Scope and criterion & Result \\
 \midrule
-2 & rivastigmine, simvastatin & $-1.732$ \\
-3 & + levetiracetam & $-2.336$ \\
-4 & + bupropion & $-2.852$ \\
-7 & + metformin, liraglutide, baricitinib & $-3.907$ \\
+Philox $\times$8 & 3 known answers; 208 counters $\times$ 8 lanes $\times$ 4 words; bit-exact & pass \\
+$g$ update & 71 lengths 0--560; bit-exact, no overrun & pass \\
+Refresh & 11 sizes, every $k$; bit-exact & pass \\
+T7 decisions & 63 configurations, 3 chains, full traces; identical traces, counters, energies, teams & 63/63 \\
+Long runs & 2 $\times$ 480k steps across refreshes & identical \\
+Optima & 20 brute-force instances; $|\Delta E|<10^{-9}$ & pass \\
+Sideways moves & denormal $T$; accepts = proposals & pass \\
+Python binding & 54 tests incl.\ T7 through pybind11 & pass \\
 \bottomrule
-\end{tabularx}
+\end{tabular}
 \end{table}
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{53_qaoa_lambda.pdf}
-\caption{QAOA optimal rate versus $\lambda$, full circuit and decomposed.}
-\label{fig:lambda}
-\end{figure}
+\subsection{Real AD instance}
+On the $n=3$ instance with $k=2$ and $\lambda=1$, exact search, scalar SA and AVX2 SA all return \{donepezil, rivastigmine\} with $E=-0.7906$, the pair with the largest overlap ($P=1.0$); for $k=3$ the only combination has $E=+0.114$. The AVX2 timing on this instance is meaningless at this size.
 
-As a weak external check, known combinations were ranked among all 210 pairs. Pairs judged plausible from the literature (e.g., donepezil + memantine, the approved fixed-dose combination) had a median percentile of 42.4 and same-mechanism pairs 45.7 at $\lambda=1$. Of 4{,}339 AD studies on ClinicalTrials.gov \cite{clinicaltrials_gov}, 7 of the 210 eligible pairs were co-tested, and the probability that a co-tested pair ranks above an untested one is 0.47. The objective therefore separates redundant pairs once $\lambda\ge2$, but shows no association with clinical co-testing.
+\subsection{Pending GPU and quantum results}
+\todo{CUDA results pending: exact-search GPU speedup vs.\ CPU, sa\_v1 and sa\_v2 throughput vs.\ number of chains, one-chain latency, time to answer, and the v1/v2 crossover in $n$.}
 
-% =====================================================================
+\todo{QAOA results pending: valid share, optimum share and approximation quality vs.\ depth and $n$ for penalty QAOA and Dicke plus XY QAOA; simulator time and GPU memory.}
+
 \section{Discussion}
-\label{sec:discussion}
+\emph{Where the speedup comes from and where it stops.} Only accepted proposals perform the $O(n)$ $g$ update, so its 7$\times$ kernel gain applies to a fraction of the steps, and the commit bookkeeping is serial; by Amdahl's law \cite{amdahl1967validity} the annealing loop gains 2.2--3.7$\times$ rather than 7$\times$. In the cold regime nothing is accepted, and the scalar loop spends about 8.7~ns per step, of which Philox alone costs 7.62~ns; the cold speedup of about 3.2--3.3$\times$ therefore tracks the 3.69$\times$ Philox speedup, so this regime is bound by random-number generation. At $n=2048$ the $\lambda P$ matrix is 16~MB, larger than the 3~MB L2, so every accepted swap streams two rows from L3; all backends become bandwidth-bound and the gap to auto-vec narrows to 1.2$\times$. End-to-end times also include the $O(n^2)$ copy of $\lambda P$ (about 25~ms at $n=2048$), which no backend vectorizes.
 
-\textbf{Where the AVX2 speedup stops.} Only accepted steps run the $O(n)$ $g$ update, so its 7$\times$ applies to a fraction of steps (Amdahl's law). The remaining per-step work, one proposal's bookkeeping and a commit's scattered writes, is serial. At $n=2048$, $\lambda P$ is 16~MB, larger than L2, so every accepted swap streams two columns from L3 and the gap to auto-vectorization narrows to 1.2$\times$. The speculative 8-wide accept test is what keeps the gain high in the cold regime, where the $g$ update rarely runs.
+\emph{Gathers.} Speculation pays for one threshold gather and five evaluation gathers per batch. That is worthwhile when most proposals are rejected and wasted when a commit follows, which matches the ablation. Gather cost depends on microarchitecture \cite{abel2019uops}, and the Gather Data Sampling mitigation can slow gather-heavy code \cite{intelGDS}. We did not measure gather latency on Arrow Lake or record the microcode state, so the speculative gain is specific to this machine.
 
-\textbf{Where the CUDA SA speedup comes from.} Inside one chain the GPU is slower than a CPU core; the speedup comes entirely from running thousands of independent chains. A chain's cost is set by its accepted swaps, each streaming two $n$-length rows of $\lambda P$. In v1 those rows differ per thread, so a warp issues 32 separate memory streams; once $\lambda P$ no longer fits in cache ($n\ge256$: 256~KB) the kernel becomes memory-latency bound. v2 makes the same reads with one coalesced stream per warp and pays instead with 32-fold redundant work on rejected steps. That trade wins by 4--9$\times$ at every $n\ge 256$. Throughput falls with $n$ on every platform for the same reason, an $O(n)$ update per accepted swap.
+\emph{Relation to prior parallel Metropolis schemes.} The speculative pass is a SIMD form of MCMC pre-fetching \cite{brockwell2006parallel} restricted to the all-reject path: because the proposals and uniforms come from a counter-based generator \cite{salmon2011parallel}, the next eight proposals are known in advance, and committing the first accepted lane reproduces the scalar chain exactly. The Digital Annealer's parallel trial \cite{aramon2019physics}, by contrast, picks among simultaneously accepted flips and so changes the chain. Identity holds for the scalar C and AVX2 assembly pair by construction. GCC's default \texttt{-ffp-contract=fast} \cite{gccOptimize} could in principle change floats in the auto-vectorized build; in practice that build gave the same answers in every benchmark row, since no decision-path expression has a multiply--add form. Compiler choice also changes the baseline: with MSVC, which auto-vectorizes the scalar code and cannot be told not to, the speedups shrink to 1.3--1.9$\times$, so all reported numbers are from GCC.
 
-\textbf{Where the CUDA exact speedup stops.} Exact search is embarrassingly parallel, but FP64 runs at 1/64 rate on GeForce parts, and we keep FP64 for bit-exact agreement. Incremental scoring (Gray-code neighbor updates) or FP32 scoring with an FP64 re-score of the winners would remove most of that cost.
+\emph{Limitations.} (1) The real data yield only $n=3$ eligible drugs, all cholinesterase inhibitors with shared targets, so complementary exposure cannot be tested today; at $\lambda=1$ the best real pair is the most overlapping one because the reward gap dominates. The STRING subnetwork has only 70 nodes in its largest component. (2) The solvers use float arithmetic with an operation-order guarantee, not the planned integer deterministic mode. (3) All runs are single-threaded and single-chain on one CPU, with best-of-3 timing rather than the planned median of 10. (4) The AVX2 backend is Windows x64 only. (5) The CUDA kernels, QAOA and the QUBO/Ising builder are not implemented. (6) The measurement hardware differs from the platform in the LaTeX proposal source, which listed a GeForce GTX 1660 and an AMD Ryzen 5 3500; the submitted proposal names the RTX 5070~Ti and the Core Ultra 7 265KF.
 
-\textbf{Why one QAOA circuit struggles.} With the penalty encoding, only $\binom{n}{k}/2^n$ of patterns are valid (0.85\% at $n=16$, $k=3$; 0.06\% at $n=21$), and at $p=1$ the circuit cannot concentrate enough probability on the valid subspace; most shots are discarded. Decomposition shrinks the space each circuit must cover and starts each window from a valid team, so even small windows make progress. Its weakness is locality: it can stop at a team that no window-sized change improves, which is consistent with the falling optimal rate at $n=64$. The ablation shows that, at these window sizes, the circuit is not the bottleneck: QAOA windows and exact windows end in the same place on every paired run. A quantum contribution would only become measurable with windows too large to enumerate classically, which is also where state-vector simulation stops being cheap.
-
-\textbf{Is the heuristic needed?} At the real sizes ($n\le 21$), exact search takes milliseconds or less, so the heuristics are demonstrated here for correctness and scaling, not need. Their value appears at the scale of a full screening pool (hundreds to thousands of drugs), where $\binom{n}{k}$ is out of reach. GPU SA sustains 52--154 million proposals per second at $n=1024$--$2048$, 13--18$\times$ one CPU core, and already finds the optimum 5$\times$ faster than the CPU at $n=128$ (\cref{tab:tts}). For $n\ge256$ we have no exact optimum to grade against, so time to answer is not reported there.
-
-% =====================================================================
-\section{Limitations and Threats to Validity}
-\label{sec:limitations}
-% Adapted from proposal appendices/limitations.tex.
-
-\begin{itemize}
-\item \textbf{Incomplete interactome.} Well-studied proteins have more known interactions, which pulls their drugs closer to everything. The degree-matched $z$-score reduces this bias but does not remove it. We used a 625-gene STRING subnetwork, not a genome-wide interactome.
-\item \textbf{The scoring rule is a proxy.} Complementary exposure was found in hypertension and cancer \cite{cheng2019combinations}; we assume it carries over to AD. The objective does not predict efficacy, synergy or safety, and the literature check found no association with clinical co-testing.
-\item \textbf{Small instances and few seeds.} Real instances have $n\le21$, and QAOA cells have 3--5 seeds. We report 95\% Wilson intervals, which are tens of points wide per cell, so only pooled rates support firm comparisons. The GPU SA study uses 20 seeds per setting.
-\item \textbf{Simulated quantum computer.} Results show answer quality on a noise-free simulator, not performance on hardware, and no speed advantage.
-\item \textbf{Hardware.} Speedups are specific to the machines in \cref{tab:hw}.
-\item \textbf{Float determinism.} The proposal's integer deterministic mode was not built; scalar, AVX2 and both CUDA kernels agree because they perform identical float operations in identical order (no FMA contraction).
-\item \textbf{Energy measurement.} GeForce GPUs report power, not an energy counter, and the sensor is averaged over tens of milliseconds, so energies of sub-millisecond runs include host and launch overhead. CPU energy was not measured.
-\end{itemize}
-
-% =====================================================================
-\section{Conclusion and Future Work}
-\label{sec:conclusion}
-
-We wrote AD drug-combination selection as a QUBO derived from complementary exposure and solved it on seven backends under one verification contract. Every backend agreed with the exact oracle where it was checked, and all three annealers made identical decisions for a fixed seed. AVX2 assembly sped up SA 2.2--3.7$\times$ on one core. CUDA sped up exact search 5--17$\times$ with bit-identical answers. Warp-per-chain CUDA SA reached 13--23$\times$ the annealing rate of a CPU core and beat thread-per-chain by up to 9$\times$, because coalescing the $\lambda P$ row reads matters more than avoiding redundant lanes. For a single small instance a CPU core still answers first. A single QAOA circuit rarely found the optimum because few of its shots were valid. Sub-QUBO decomposition with circuits of at most 12 qubits found it in most runs up to 64 drugs, but an exact-window ablation shows that this success belongs to the decomposition rather than to QAOA. On public data the top-ranked combination is rivastigmine + simvastatin, a computational hypothesis only.
-
-Future work: Nsight profiling of the CUDA SA kernels; a hybrid kernel that switches between v1 and v2 by $n$; time to answer at $n\ge256$ against a best-known reference; CPU energy via RAPL for a CPU-versus-GPU energy comparison; QAOA windows too large to enumerate, where a quantum contribution could show; an XY-mixer QAOA from a Dicke state, which never produces invalid samples \cite{hadfield2019qaoa,wang2020xy,bartschi2019dicke}; FP32 exact search on the GPU; and safety terms (drug--drug interactions \cite{ddinter2}, anticholinergic burden \cite{boustani2008acb}, blood--brain-barrier permeability \cite{meng2021b3db}) added to the same energy.
-
-\section*{Code and Data Availability}
-Source code, build and benchmark scripts, the frozen data manifest and all run logs are available at \url{https://github.com/ImaginaryLogs/CSC612M-MSARCH-PAPER}. \todo{Tag a release and cite its commit hash.}
+\section{Conclusion}
+A network-medicine objective for AD drug combinations maps cleanly onto a cardinality-constrained QUBO, and one swap-move SA algorithm can run on scalar and SIMD hardware with exactly the same decisions. Counter-based random numbers let an AVX2 kernel evaluate eight future proposals speculatively without altering the chain, yielding 2.2--3.7$\times$ over a non-vectorized baseline and 1.2--1.7$\times$ over GCC auto-vectorization, with gains bounded by acceptance rate, cache bandwidth and setup cost. The next steps are a larger, biologically meaningful candidate pool, the CUDA kernels under the same identity test, and constraint-preserving QAOA measured against exact optima. \todo{update conclusion once CUDA and QAOA results exist}
 
 \section*{Acknowledgment}
-\todo{Course and adviser acknowledgment.}
+\todo{acknowledgments (advisers, course, computing resources)}
 
-\bibliographystyle{IEEEtran}
-\bibliography{references}
+\begin{thebibliography}{00}
+\bibitem{cummings2026pipeline} J. L. Cummings \emph{et al.}, ``Alzheimer's disease drug development pipeline: 2026,'' \emph{Alzheimer's Dement.: Transl. Res. Clin. Interv.}, vol. 12, no. 2, Art. no. e70251, 2026, doi: 10.1002/trc2.70251.
+\bibitem{cummings2024combination} J. L. Cummings, A. M. Leisgang Osse, J. W. Kinney, D. Cammann, and J. Chen, ``Alzheimer's disease: Combination therapies and clinical trials for combination therapy development,'' \emph{CNS Drugs}, vol. 38, no. 8, pp. 613--624, Aug. 2024, doi: 10.1007/s40263-024-01103-1.
+\bibitem{cheng2025ai} F. Cheng \emph{et al.}, ``The role for artificial intelligence in identifying combination therapies for Alzheimer's disease,'' \emph{J. Prev. Alzheimer's Dis.}, vol. 12, no. 10, Art. no. 100366, Dec. 2025, doi: 10.1016/j.tjpad.2025.100366.
+\bibitem{guney2016network} E. Guney, J. Menche, M. Vidal, and A.-L. Barab\'asi, ``Network-based in silico drug efficacy screening,'' \emph{Nat. Commun.}, vol. 7, Art. no. 10331, Feb. 2016, doi: 10.1038/ncomms10331.
+\bibitem{menche2015uncovering} J. Menche \emph{et al.}, ``Uncovering disease-disease relationships through the incomplete interactome,'' \emph{Science}, vol. 347, no. 6224, Art. no. 1257601, Feb. 2015, doi: 10.1126/science.1257601.
+\bibitem{cheng2019combinations} F. Cheng, I. A. Kov\'acs, and A.-L. Barab\'asi, ``Network-based prediction of drug combinations,'' \emph{Nat. Commun.}, vol. 10, Art. no. 1197, Mar. 2019, doi: 10.1038/s41467-019-09186-x.
+\bibitem{ramos2026quantum} D. Ramos, B. Coutinho, and D. Magano, ``Network-based prediction of drug combinations with quantum annealing,'' \emph{Quantum Mach. Intell.}, vol. 8, no. 2, Art. no. 70, 2026, doi: 10.1007/s42484-026-00411-7.
+\bibitem{fang2021sildenafil} J. Fang \emph{et al.}, ``Endophenotype-based in silico network medicine discovery combined with insurance record data mining identifies sildenafil as a candidate drug for Alzheimer's disease,'' \emph{Nat. Aging}, vol. 1, no. 12, pp. 1175--1188, Dec. 2021, doi: 10.1038/s43587-021-00138-z.
+\bibitem{wu2023network} Q. Wu \emph{et al.}, ``Network proximity-based computational pipeline identifies drug candidates for different pathological stages of Alzheimer's disease,'' \emph{Comput. Struct. Biotechnol. J.}, vol. 21, pp. 1907--1920, 2023, doi: 10.1016/j.csbj.2023.02.041.
+\bibitem{li2025cell} Y. Li \emph{et al.}, ``Cell-type-directed network-correcting combination therapy for Alzheimer's disease,'' \emph{Cell}, vol. 188, no. 20, pp. 5516--5534.e18, Oct. 2025, doi: 10.1016/j.cell.2025.06.035.
+\bibitem{lucas2014ising} A. Lucas, ``Ising formulations of many NP problems,'' \emph{Front. Phys.}, vol. 2, Art. no. 5, 2014, doi: 10.3389/fphy.2014.00005.
+\bibitem{glover2019tutorial} F. Glover, G. Kochenberger, and Y. Du, ``Quantum bridge analytics I: A tutorial on formulating and using QUBO models,'' \emph{4OR}, vol. 17, no. 4, pp. 335--371, Dec. 2019, doi: 10.1007/s10288-019-00424-y.
+\bibitem{farhi2014qaoa} E. Farhi, J. Goldstone, and S. Gutmann, ``A quantum approximate optimization algorithm,'' arXiv:1411.4028, 2014.
+\bibitem{hadfield2019qaoa} S. Hadfield, Z. Wang, B. O'Gorman, E. G. Rieffel, D. Venturelli, and R. Biswas, ``From the quantum approximate optimization algorithm to a quantum alternating operator ansatz,'' \emph{Algorithms}, vol. 12, no. 2, Art. no. 34, Feb. 2019, doi: 10.3390/a12020034.
+\bibitem{wang2020xy} Z. Wang, N. C. Rubin, J. M. Dominy, and E. G. Rieffel, ``XY mixers: Analytical and numerical results for the quantum alternating operator ansatz,'' \emph{Phys. Rev. A}, vol. 101, no. 1, Art. no. 012320, Jan. 2020, doi: 10.1103/PhysRevA.101.012320.
+\bibitem{bartschi2019dicke} A. B\"artschi and S. Eidenbenz, ``Deterministic preparation of Dicke states,'' in \emph{Fundamentals of Computation Theory (FCT 2019)}, Lecture Notes in Computer Science, vol. 11651. Cham, Switzerland: Springer, 2019, pp. 126--139, doi: 10.1007/978-3-030-25027-0\_9.
+\bibitem{cook2020kvertex} J. Cook, S. Eidenbenz, and A. B\"artschi, ``The quantum alternating operator ansatz on maximum k-vertex cover,'' in \emph{Proc. IEEE Int. Conf. Quantum Comput. Eng. (QCE)}, 2020, pp. 83--92, doi: 10.1109/QCE49297.2020.00021.
+\bibitem{bayraktar2023cuquantum} H. Bayraktar \emph{et al.}, ``cuQuantum SDK: A high-performance library for accelerating quantum science,'' in \emph{Proc. IEEE Int. Conf. Quantum Comput. Eng. (QCE)}, 2023, pp. 1050--1061, doi: 10.1109/QCE57702.2023.00119.
+\bibitem{kim2023cudaq} J.-S. Kim, A. McCaskey, B. Heim, M. Modani, S. Stanwyck, and T. Costa, ``CUDA Quantum: The platform for integrated quantum-classical computing,'' in \emph{Proc. 60th ACM/IEEE Design Autom. Conf. (DAC)}, 2023, pp. 1--4, doi: 10.1109/DAC56929.2023.10247886.
+\bibitem{kirkpatrick1983optimization} S. Kirkpatrick, C. D. Gelatt, Jr., and M. P. Vecchi, ``Optimization by simulated annealing,'' \emph{Science}, vol. 220, no. 4598, pp. 671--680, May 1983, doi: 10.1126/science.220.4598.671.
+\bibitem{metropolis1953equation} N. Metropolis, A. W. Rosenbluth, M. N. Rosenbluth, A. H. Teller, and E. Teller, ``Equation of state calculations by fast computing machines,'' \emph{J. Chem. Phys.}, vol. 21, no. 6, pp. 1087--1092, Jun. 1953, doi: 10.1063/1.1699114.
+\bibitem{isakov2015optimised} S. V. Isakov, I. N. Zintchenko, T. F. R{\o}nnow, and M. Troyer, ``Optimised simulated annealing for Ising spin glasses,'' \emph{Comput. Phys. Commun.}, vol. 192, pp. 265--271, Jul. 2015, doi: 10.1016/j.cpc.2015.02.015.
+\bibitem{weigel2012performance} M. Weigel, ``Performance potential for simulating spin models on GPU,'' \emph{J. Comput. Phys.}, vol. 231, no. 8, pp. 3064--3082, Apr. 2012, doi: 10.1016/j.jcp.2011.12.008.
+\bibitem{aramon2019physics} M. Aramon, G. Rosenberg, E. Valiante, T. Miyazawa, H. Tamura, and H. G. Katzgraber, ``Physics-inspired optimization for quadratic unconstrained problems using a digital annealer,'' \emph{Front. Phys.}, vol. 7, Art. no. 48, Apr. 2019, doi: 10.3389/fphy.2019.00048.
+\bibitem{brockwell2006parallel} A. E. Brockwell, ``Parallel Markov chain Monte Carlo simulation by pre-fetching,'' \emph{J. Comput. Graph. Statist.}, vol. 15, no. 1, pp. 246--261, Mar. 2006, doi: 10.1198/106186006X100579.
+\bibitem{salmon2011parallel} J. K. Salmon, M. A. Moraes, R. O. Dror, and D. E. Shaw, ``Parallel random numbers: As easy as 1, 2, 3,'' in \emph{Proc. Int. Conf. High Perform. Comput., Netw., Storage Anal. (SC '11)}, Nov. 2011, pp. 1--12, doi: 10.1145/2063384.2063405.
+\bibitem{maleki2011evaluation} S. Maleki, Y. Gao, M. J. Garzar\'an, T. Wong, and D. A. Padua, ``An evaluation of vectorizing compilers,'' in \emph{Proc. Int. Conf. Parallel Archit. Compil. Techn. (PACT)}, Oct. 2011, pp. 372--382, doi: 10.1109/PACT.2011.68.
+\bibitem{gcc12changes} Free Software Foundation, ``GCC 12 release series: Changes, new features, and fixes.'' Accessed: Nov. 9, 2026. [Online]. Available: \url{https://gcc.gnu.org/gcc-12/changes.html}
+\bibitem{abel2019uops} A. Abel and J. Reineke, ``uops.info: Characterizing latency, throughput, and port usage of instructions on Intel microarchitectures,'' in \emph{Proc. 24th Int. Conf. Archit. Support Program. Lang. Oper. Syst. (ASPLOS)}, Apr. 2019, pp. 673--686, doi: 10.1145/3297858.3304062.
+\bibitem{moghimi2023downfall} D. Moghimi, ``Downfall: Exploiting speculative data gathering,'' in \emph{Proc. 32nd USENIX Security Symp.}, Anaheim, CA, USA, Aug. 2023, pp. 7179--7193.
+\bibitem{intelGDS} Intel Corp., ``Gather Data Sampling,'' Software Security Guidance, Technical Documentation (CVE-2022-40982). Accessed: Nov. 9, 2026. [Online]. Available: \url{https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/technical-documentation/gather-data-sampling.html}
+\bibitem{goldberg1991what} D. Goldberg, ``What every computer scientist should know about floating-point arithmetic,'' \emph{ACM Comput. Surv.}, vol. 23, no. 1, pp. 5--48, Mar. 1991, doi: 10.1145/103162.103163.
+\bibitem{gccOptimize} Free Software Foundation, ``Options that control optimization,'' in \emph{Using the GNU Compiler Collection (GCC)}. Accessed: Nov. 9, 2026. [Online]. Available: \url{https://gcc.gnu.org/onlinedocs/gcc/Optimize-Options.html}
+\bibitem{cannon2024dgidb} M. Cannon \emph{et al.}, ``DGIdb 5.0: Rebuilding the drug--gene interaction database for precision medicine and drug discovery platforms,'' \emph{Nucleic Acids Res.}, vol. 52, no. D1, pp. D1227--D1235, Jan. 2024, doi: 10.1093/nar/gkad1040.
+\bibitem{sayers2026ncbi} E. W. Sayers \emph{et al.}, ``Database resources of the National Center for Biotechnology Information in 2026,'' \emph{Nucleic Acids Res.}, vol. 54, no. D1, pp. D20--D27, Jan. 2026, doi: 10.1093/nar/gkaf1060.
+\bibitem{szklarczyk2025string} D. Szklarczyk \emph{et al.}, ``The STRING database in 2025: Protein networks with directionality of regulation,'' \emph{Nucleic Acids Res.}, vol. 53, no. D1, pp. D730--D737, Jan. 2025, doi: 10.1093/nar/gkae1113.
+\bibitem{intel265kf} Intel Corp., ``Intel Core Ultra 7 processor 265KF (30M cache, up to 5.50 GHz): Specifications.'' Accessed: Nov. 9, 2026. [Online]. Available: \url{https://www.intel.com/content/www/us/en/products/sku/241062/intel-core-ultra-7-processor-265kf-30m-cache-up-to-5-50-ghz/specifications.html}
+\bibitem{amdahl1967validity} G. M. Amdahl, ``Validity of the single processor approach to achieving large scale computing capabilities,'' in \emph{Proc. AFIPS Spring Joint Comput. Conf.}, Apr. 1967, pp. 483--485, doi: 10.1145/1465482.1465560.
+\end{thebibliography}
 
 \end{document}
