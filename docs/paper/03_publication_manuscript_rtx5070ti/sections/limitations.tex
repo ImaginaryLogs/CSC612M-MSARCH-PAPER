@@ -1,0 +1,16 @@
+% Limitations and Threats to Validity -- \input by main.tex
+\section{Limitations and Threats to Validity}
+\label{sec:limitations}
+% Adapted from proposal appendices/limitations.tex.
+
+\begin{itemize}
+\item \textbf{Incomplete interactome.} Well-studied proteins have more known interactions, which pulls their drugs closer to everything. The degree-matched $z$-score reduces this bias but does not remove it. We used a 625-gene STRING subnetwork, not a genome-wide interactome.
+\item \textbf{The scoring rule is a proxy.} Complementary exposure was found in hypertension and cancer \cite{cheng2019combinations}; we assume it carries over to AD. The objective does not predict efficacy, synergy or safety, and the literature check found no association with clinical co-testing.
+\item \textbf{Synthetic instances are harder than real ones.} The large problems draw a penalty for every pair, while the real $P$ is about 8\% nonzero. Dense random penalties create many local optima, which understates every local-search method at large $n$ (most of all the decomposition, but also SA's success per run).
+\item \textbf{References and seeds.} Seven of the 15 references are best known, not proven optimal. Time to answer uses 20 seeds per setting, so several leads are within their uncertainty ranges. QAOA cells have 10 seeds (one circuit) or 5 (windows) on the desktop and 3--5 in the laptop studies, whose 95\% Wilson intervals are tens of points wide per cell.
+\item \textbf{One CPU thread.} Every CPU solver uses one thread, so no result here compares the GPU with all of the CPU's cores. CPU throughput above 64 chains is estimated.
+\item \textbf{Mixed sources.} The AVX2 kernel benchmark was run under Windows, and the decomposition, improvement and $\lambda$ studies on a laptop; only the desktop results share one machine and one run. The run recorded uncommitted changes to its code.
+\item \textbf{Simulated quantum computer.} Results show answer quality on a noise-free simulator, not performance on hardware, and no speed advantage.
+\item \textbf{Float determinism.} The proposal's integer deterministic mode was not built; scalar, AVX2 and both CUDA kernels agree because they perform identical float operations in identical order (no fused multiply-add).
+\item \textbf{Energy.} Energy was not measured on the desktop. The original paper's laptop energy study used an earlier pair of GPU kernels and is not repeated here.
+\end{itemize}

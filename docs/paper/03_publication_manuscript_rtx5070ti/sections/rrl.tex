@@ -1,0 +1,60 @@
+% Review of Related Literature -- \input by main.tex
+\section{Review of Related Literature}
+\label{sec:rrl}
+% Adapted from proposal sections/rrl.tex (condensed for two-column format).
+
+\subsection{Network proximity and the disease module}
+
+Network medicine studies disease through the network of molecular interactions \cite{barabasi2011network}. Menche et al.\ \cite{menche2015uncovering} showed that disease proteins form connected modules in the incomplete human interactome and defined the \emph{network separation} $s_{AB}$ of two protein sets, which is negative when the sets overlap in the network and positive when they are apart. Guney et al.\ \cite{guney2016network} turned closest-distance proximity into a drug screen, standardizing it against degree-matched random target sets to obtain a $z$-score; drugs with significantly negative $z$ are enriched for known treatments. Cheng et al.\ \cite{cheng2018network} applied the approach to cardiovascular disease with population-based validation.
+
+\subsection{Network-based drug combinations}
+
+Cheng, Kov\'acs and Barab\'asi \cite{cheng2019combinations} combined the two measures: for a drug pair $(A,B)$ and disease module $S$, they considered the proximity of each drug to $S$ and the separation $s_{AB}$ between the drugs' targets. Using approved combinations for hypertension and cancer, they found that only the complementary-exposure pattern (both drugs close to $S$, targets separated, $s_{AB}\ge 0$) correlated with therapeutic effect. This is the scientific basis of our objective: reward proximity of each drug to the AD module, penalize overlap between the selected drugs' targets.
+
+\subsection{Network proximity in Alzheimer's disease}
+
+Fang et al.\ \cite{fang2021sildenafil} built AD endophenotype modules, screened drugs by proximity, and used insurance-claims data to associate sildenafil use with lower AD incidence. Wu et al.\ \cite{csbj2023stages} built AD modules for three pathological stages (mild cognitive impairment, early and late AD) from expression data, ranked FDA-approved drugs by proximity to each, and found literature support for 63 of 193 candidates. Funari et al.\ \cite{lqt2025ad} combined proximity (SAveRUNNER) and random-walk ranking with a concurrent screen for QT-interval prolongation, the cardiac side effect seen with cholinesterase inhibitors in AD patients. AD module genes come from large genome-wide association studies \cite{bellenguez2022new}, and the annual pipeline reviews \cite{cummings2025pipeline,cummings2026pipeline} list repurposed agents in trials. These studies rank single drugs; we found none that optimizes AD combinations with the complementary-exposure principle. Both rank single drugs; combinations appear in them only as background.
+
+\subsection{QUBO formulations and constraints}
+
+Many selection problems can be written as QUBOs, $\min_{\bx\in\{0,1\}^n} \bx^\top Q \bx$ \cite{glover2019tutorial,lucas2014ising}. Constraints such as ``exactly $k$ items'' are usually added as quadratic penalties, $A(\sum_i x_i - k)^2$. This couples every pair of variables, making $Q$ dense, and a penalty weight that is too small allows invalid solutions while one that is too large flattens the energy landscape that heuristics and quantum algorithms rely on \cite{glover2019tutorial}. Decomposition solvers such as qbsolv split large QUBOs into sub-problems that fit a small solver \cite{booth2017partitioning}.
+
+\subsection{Parallel simulated annealing}
+
+Simulated annealing \cite{kirkpatrick1983optimization} is the standard classical heuristic for QUBO and Ising problems. A single SA chain is inherently sequential, so parallel implementations usually run many independent chains or exchange states between chains at different temperatures (parallel tempering) \cite{earl2005parallel}. Isakov et al.\ \cite{isakov2015optimised} showed how data layout, precomputed acceptance tables and multi-spin coding make SA on Ising models much faster on CPUs. Counter-based generators such as Philox \cite{salmon2011parallel} produce the same random stream on CPU and GPU from a (key, counter) pair, which makes cross-platform reproducibility possible.
+
+\subsection{QAOA and constraint-preserving mixers}
+
+QAOA \cite{farhi2014qaoa} alternates a cost layer $e^{-i\gamma H_C}$ with a mixing layer $e^{-i\beta H_M}$, starting from the uniform superposition, and tunes the $2p$ angles classically. Hadfield et al.\ \cite{hadfield2019qaoa} generalized it to the Quantum Alternating Operator Ansatz, in which the mixer and initial state keep the state inside the valid set. For ``exactly $k$ ones'' constraints, XY mixers preserve Hamming weight \cite{wang2020xy}, and a natural initial state is the Dicke state, preparable with $O(kn)$ gates \cite{bartschi2019dicke}. Cook et al.\ \cite{cook2020kvertex} studied this ansatz on Maximum $k$-Vertex Cover, which has the same cardinality structure as our problem. Zhou et al.\ \cite{zhou2020qaoa} described parameter-initialization heuristics (INTERP) that make training at larger depth $p$ practical.
+
+\subsection{GPU simulation of quantum circuits}
+
+NVIDIA cuQuantum \cite{bayraktar2023cuquantum} provides cuStateVec (state-vector simulation) and cuTensorNet (tensor-network simulation); it is a simulation library, not a quantum processor. CUDA-Q \cite{cudaq_docs} is NVIDIA's quantum programming framework; its \texttt{nvidia} target runs single-GPU state-vector simulation through cuStateVec \cite{cudaq_docs,cuquantum_docs}.
+
+\subsection{Quantum approaches to drug combinations}
+
+Ramos, Coutinho and Magano \cite{ramos2025quantum} built a QUBO from the complementary-exposure principle and sampled it with simulated quantum annealing on diabetes mellitus, rheumatoid arthritis, asthma and brain neoplasms. They did not study AD, gate-model QAOA, constraint-preserving mixers, or parallel classical solvers.
+
+\subsection{Synthesis and gap}
+
+\begin{table*}[t]
+\centering
+\small
+\caption{How this work relates to prior work.}
+\label{tab:gap}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.2cm}X cccc}
+\toprule
+Work & What it does & AD & Comb. & Parallel classical & Gate QAOA \\
+\midrule
+Guney et al.\ \cite{guney2016network} & Proximity $z$-score drug screen & -- & -- & -- & -- \\
+Cheng et al.\ \cite{cheng2019combinations} & Complementary exposure for combinations & -- & \checkmark & -- & -- \\
+AD proximity studies \cite{fang2021sildenafil,csbj2023stages,lqt2025ad} & AD single-drug repurposing & \checkmark & -- & -- & -- \\
+Isakov et al.\ \cite{isakov2015optimised} & Optimized CPU SA for Ising models & -- & -- & \checkmark & -- \\
+Cook et al.\ \cite{cook2020kvertex} & XY-mixer QAOA, cardinality constraint & -- & -- & -- & \checkmark \\
+Ramos et al.\ \cite{ramos2025quantum} & Combination QUBO, simulated quantum annealing & -- & \checkmark & -- & -- \\
+\textbf{This work} & AD combination QUBO; exact search on CPU and GPU; SA on scalar, AVX2 and CUDA; QAOA and Sub-QUBO decomposition vs.\ exact & \checkmark & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+The pieces exist separately (Table~\ref{tab:gap}): a validated network principle for combinations, AD-specific proximity studies, fast parallel annealing, constraint-preserving QAOA, and one quantum-annealing study of combination QUBOs outside AD. What is missing is (a) a validated AD combination QUBO, (b) a controlled comparison of one combination search across scalar, SIMD and SIMT hardware, and (c) a measurement of gate-model QAOA against exact optima on these biology-derived instances.

@@ -82,24 +82,22 @@ Throughput is proposals (or teams) divided by the median solver call, with the G
 
 ## Results (full run, 2026-11-30)
 
-Intel Core Ultra 7 265KF (one thread, "High performance" power plan) and NVIDIA GeForce RTX 5070 Ti, with the PC in normal use. The code was commit `bf50c16` plus the changes that added this pipeline. All 11 stages passed in 27 minutes.
+Intel Core Ultra 7 265KF (one CPU thread, "High performance" power plan) and NVIDIA GeForce RTX 5070 Ti in WSL, with the PC in normal use. The run reports commit `250f209` with uncommitted changes. All 12 stages passed, 44.6 minutes of stage time. These are the figures the final presentation uses. The run folder is not in the repository (`data/evaluation/` is ignored by Git).
 
-- **Agreement:** all four annealers made identical decisions on all 15 large problems, and `exact_cuda` matched `exact_cpu` on the three the CPU could check. On the real data (n = 3), every solver found the exact answer and the judge agreed.
+- **Tests and agreement:** the 4 C/CUDA tests and 249 Python tests passed. All 18 cross-platform comparisons were identical: the four annealers on all 15 large problems (k = 3, 5, 8), and the three exact searches at k = 3 for n = 128–512. All 12 real-data results were optimal and confirmed by the judge.
 - **References:** 8 exact (k = 3 at every size, k = 5 up to n = 512) and 7 best known.
-- **Exact search:** at k = 3, `exact_cuda` was 55× `exact_cpu` at n = 2,048 (85 ms against 4.66 s). At n = 128, k = 5 it was 58×. C(256, 5) = 8.8·10⁹ teams took 0.93 s.
-- **Throughput at equal chain counts** (best GPU chain count): CUDA v2 was **29–62× AVX2** and 52–125× the C version. v1 was 5.7–35× AVX2. AVX2 was 1.4–2.1× the C version at 64 chains. k barely changes speed.
+- **Exact search, by whole call:** `exact_avx2` was 6.3–10.5× `exact_cpu`, and `exact_cuda` 1.2–44.7×. At n = 2,048, k = 3 the three took 3.97 s, 378 ms and 92.6 ms. The report's own table times only the GPU's copies and kernels, so it shows up to 45.9×. C(256, 5) = 8.8·10⁹ teams took 0.99 s on the GPU.
+- **One chain:** both CPU annealers were faster than both GPU annealers at every size.
+- **Throughput at equal chain counts** (each GPU solver at its best count): CUDA v2 was **28–60× AVX2** and 92–165× the C version. v1 was 5.8–34× AVX2. AVX2 was 2.4–3.5× the C version at 64 chains. CPU rates at high chain counts are estimates. k barely changes speed.
 - **Time to answer:**
-  - CUDA v2 reached the reference first on 9 of 15 problems, including every one at n = 1,024 and 2,048, where it was **3.2–52× sooner than AVX2**.
-  - AVX2 was first on the six smaller, easier ones (n = 128, n = 256 with k ≤ 5, n = 512 with k = 3). There at most 16 CPU chains suffice, and the GPU's cost per call (several milliseconds even for one chain) outweighs its speed.
-  - v2 beat v1 on all 15 (9–20×). v1 beat AVX2 only on the three hardest (1,024 with k = 8; 2,048 with k = 5 and 8).
-- **Peak memory:** C and AVX2 hold about 4n² bytes (16 MiB at n = 2,048), however many chains. The GPU's grows with the chains: at n = 2,048 it asks for 16 MiB at 1 chain and 80 MiB at 4,096, the same for v1 and v2. v2 adds up to 48 KiB of shared memory per block. For the GPU platforms the process grows by about 115–135 MiB, mostly the CUDA runtime starting.
-- **Reproducibility:** a first full run, before the GPU wake-up step, used the same code otherwise. All 150 GPU annealing settings and 59 of 60 CPU ones were within 10% of the second run. Time to answer had the same successes on all 60 entries and the same best chain count on 59, with times 0.97–1.11× apart. References, temperatures and memory were identical. The only timings more than 15% apart were three GPU exact searches in the first run, slowed by the idle GPU's clocks (5.95 ms against 1.67 ms at n = 512).
-
-**Quantum solver, full settings** (2026-11-30, WSL, RTX 5070 Ti; the quantum stage alone, after the temperature and reference stages; it took 13.5 minutes):
-
-- **Single circuits** (n = 12, 16, 20; k = 3, 5; 10 seeds): XY reached the exact optimum in 59 of 60 runs, standard in 28 of 60 (0 of 20 at k = 3 with n = 16 and 20). Solves took about 1–8 s.
-- **Window mode** (all 15 large problems, 5 seeds): 5 of 75 runs reached the reference, all at n = 128, k = 5, where the greedy start is already optimal. The circuits improved on the greedy start on 5 of the 15 problems, all with n ≤ 512, and never enough to reach the reference. Solves took about 2–4 s.
-- **Memory:** the state vector is at most 8 MiB (20 qubits); CUDA-Q's process grew by 200–320 MiB.
+  - CUDA v2 reached the reference first on 9 of 15 problems, including every one at n = 1,024 and 2,048, where it was **3.1–57× sooner than AVX2**.
+  - AVX2 was first on the other six (n = 128, n = 256 with k ≤ 5, n = 512 with k = 3).
+  - v2 beat v1 on all 15 (8.8–21×). v1 beat AVX2 only on three (1,024 with k = 8; 2,048 with k = 5 and 8).
+  - With 20 seeds some of these leads are within the uncertainty ranges (`tta.csv`).
+- **Peak memory:** C and AVX2 hold about 4n² bytes (16 MiB at n = 2,048), however many chains. The GPU's grows with the chains: at n = 2,048, k = 5 it asks for 16 MiB at 1 chain and 80 MiB at 4,096, the same for v1 and v2. v2 adds up to 48 KiB of shared memory per block. For the GPU annealers the process grows by about 111–127 MiB.
+- **QAOA, single circuits** (n = 12, 16, 20; k = 3, 5; 10 seeds): XY reached the exact optimum in 59 of 60 runs and standard in 28 of 60 (0 of 20 at k = 3 with n = 16 and 20). A run keeps the best of 8,192 samples, so random sampling would also often succeed: about 52.6 of 60 with random valid teams and 19.8 of 60 with random bit strings, assuming one optimal team per problem. Solves took 0.9–8.1 s.
+- **QAOA, windows** (all 15 large problems, 5 seeds): 5 of 75 runs reached the reference, all at n = 128, k = 5, where the greedy start is already optimal. The circuits improved on the greedy start on 5 of the 15 problems, all with n ≤ 512, and never enough to reach the reference. Solves took 1.9–4.3 s.
+- **QAOA memory:** the state vector is at most 8 MiB (20 qubits); CUDA-Q's process grew by 200–317 MiB.
 
 ## Differences from the proposal
 

@@ -1,0 +1,19 @@
+% Results (subsections in sections/results/) -- \input by main.tex
+\section{Results}
+\label{sec:results}
+
+\input{sections/results/correctness}
+\input{sections/results/overview}
+\input{sections/results/simd_avx2}
+\input{sections/results/simt_exact}
+\input{sections/results/cuda_sa}
+\input{sections/results/qaoa_desktop}
+
+\subsection{QAOA studies from the laptop}
+\label{sec:laptop-studies}
+
+The three studies below were run on the laptop (Table~\ref{tab:hw}) and were not repeated on the desktop. They concern answer quality; every solve time they quote is a laptop time.
+
+\input{sections/results/qaoa_decomposition}
+\input{sections/results/qaoa_improvements}
+\input{sections/results/lambda_combinations}

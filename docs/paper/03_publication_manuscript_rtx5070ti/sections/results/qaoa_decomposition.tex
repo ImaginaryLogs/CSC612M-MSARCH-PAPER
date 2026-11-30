@@ -1,0 +1,53 @@
+% Results: qaoa_decomposition -- \input by main.tex
+\subsection{QAOA and Sub-QUBO decomposition (laptop study)}
+
+Rates below carry 95\% Wilson intervals. One full circuit ($p=1$) reached the exact optimum in 21\% [9--43] of 19 runs in the decomposition study and 37\% [26--49] of 60 runs in the $\lambda$ study. It failed completely at $n=16$, $k=3$, where only 0--1\% of shots were valid, and one 24-qubit circuit took 132~s on the laptop. Decomposition kept every circuit at $\le 12$ qubits up to $n=64$ (Table~\ref{tab:decomp}). From a random start it reached the optimum in 75\% [67--81] of 135 runs and closed 88--100\% of the starting gap; on the real instances, windows of $m\ge 10$ reached it in 96\% [80--99] and 100\% [87--100] of runs. From a greedy start it reached the optimum in all 75 runs (100\% [95--100]), but the greedy team was often already optimal, so random-start runs are the measure of what the QAOA windows contribute. On synthetic instances the random-start optimal rate fell from 60--70\% at $n\le 32$ to 20\% [6--51] at $n=64$ (Fig.~\ref{fig:decomp}); with 10 runs per size, only the drop between the smallest and largest sizes is outside the intervals' overlap. Each decomposed solve took 2--13~s on the laptop.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Decomposed QAOA by window size and start (laptop study).}
+\label{tab:decomp}
+\begin{tabular}{llrrrrr}
+\toprule
+group & start & $m$ & runs & optimal & gap & $t$ (s) \\
+\midrule
+real & greedy & 8  & 25 & 100\% & 0.000 & 2.15 \\
+real & random & 8  & 25 & 80\%  & 0.054 & 3.81 \\
+real & greedy & 10 & 25 & 100\% & 0.000 & 3.02 \\
+real & random & 10 & 25 & 96\%  & 0.011 & 5.04 \\
+real & greedy & 12 & 25 & 100\% & 0.000 & 4.78 \\
+real & random & 12 & 25 & 100\% & 0.000 & 6.86 \\
+synthetic & random & 8  & 30 & 53\% & 0.274 & 3.03 \\
+synthetic & random & 10 & 30 & 53\% & 0.192 & 5.23 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{50_decomp_quality.pdf}
+\caption{Decomposed QAOA: optimal rate and energy gap versus instance size.}
+\label{fig:decomp}
+\end{figure}
+
+\textbf{Ablation: exact windows.} To separate what the decomposition contributes from what QAOA contributes, we reran every random-start configuration with each window solved by enumerating its $\binom{m}{k'}$ valid patterns instead of by a circuit (\texttt{qaoa\_inner="exact"}); the window rule, start team, merge and stopping rule are unchanged, so for a given seed the two variants differ only in the window solver. On all 135 paired runs (same instance, window and seed) the two variants ended at the \emph{same} final energy, optimal in 101 and suboptimal in the same 34. Over 20 seeds the exact-window variant reached the optimum in 79--93\% of real-instance runs and 51--61\% of synthetic runs (Table~\ref{tab:ablation}), within the intervals of the QAOA variant, in about $10^{-4}$~s per solve instead of 3--7~s. On these instances, therefore, the decomposition's success comes from the window rule and the greedy merge, and the QAOA windows, at $\le 12$ qubits with a median of 53\% valid shots (10th--90th percentile 42--59\%), always return what an exact window solve returns.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Decomposition ablation (random start): optimal rate with 95\% Wilson interval.}
+\label{tab:ablation}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llll}
+\toprule
+group & $m$ & QAOA, 5 seeds & exact, 20 seeds \\
+\midrule
+real & 8  & 80\% [61--91] & 79\% [70--86] \\
+real & 10 & 96\% [80--99] & 91\% [84--95] \\
+real & 12 & 100\% [87--100] & 93\% [86--97] \\
+synthetic & 8  & 53\% [36--70] & 51\% [42--60] \\
+synthetic & 10 & 53\% [36--70] & 61\% [52--69] \\
+\bottomrule
+\end{tabular}
+\end{table}

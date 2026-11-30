@@ -1,0 +1,20 @@
+% Introduction -- \input by main.tex
+\section{Introduction}
+\label{sec:intro}
+% Adapted from proposal sections/introduction.tex.
+
+Alzheimer's disease (AD) is the most common cause of dementia. Its two hallmarks are plaques of amyloid-$\beta$ between nerve cells and tangles of tau protein inside them, but inflammation, synaptic loss, damage to blood vessels and changes in metabolism all play a part. Drugs aimed at a single target have a long record of failure in AD, and the field now expects that several processes may need to be treated at once. About a third of the drugs now in AD clinical trials are \emph{repurposed}, meaning they are already approved for another disease \cite{cummings2025pipeline,cummings2026pipeline}, and combination therapies are expected to follow \cite{cummings2026pipeline}. Clinical trials of combinations are slow and expensive, so a computational method that proposes a short list of promising combinations is a useful hypothesis generator.
+
+Network medicine treats the cell's proteins as a graph, the human \emph{interactome}. Proteins linked to the same disease cluster together, forming a \emph{disease module} \cite{barabasi2011network,menche2015uncovering}. Drugs whose targets are unusually close to the module are more likely to treat that disease \cite{guney2016network}. For combinations, Cheng, Kov\'acs and Barab\'asi \cite{cheng2019combinations} found that only one network pattern goes with combinations that work in patients: both drugs are close to the disease module, but their targets lie in different parts of the network (\emph{complementary exposure}).
+
+Choosing $k$ drugs out of $n$ means searching $\binom{n}{k}$ combinations: 1{,}330 for $n=21$, $k=3$, but $\binom{1000}{5}\approx 8\times 10^{12}$. The search is made of many cheap, identical operations, which is the kind of work SIMD instructions and GPUs do well: exact search scores every combination independently; simulated annealing (SA) updates a length-$n$ array on every accepted step; and quantum simulation applies the same small operation to all $2^n$ amplitudes for every gate. Because the objective has only single and pair terms, it is also a Quadratic Unconstrained Binary Optimization (QUBO) problem \cite{glover2019tutorial,lucas2014ising}, the standard input for the Quantum Approximate Optimization Algorithm (QAOA) \cite{farhi2014qaoa}.
+
+\textbf{Contributions.}
+\begin{enumerate}
+\item A reproducible, cited pipeline that turns public drug--target, gene and interaction data into an AD combination QUBO, with a proven penalty bound that is checked exhaustively.
+\item A solver suite in which every backend speaks one typed interface and every answer is re-scored by an independent judge and compared with the exact optimum where one was computed, otherwise with a best-known reference.
+\item A controlled comparison of one problem across scalar, SIMD (AVX2 assembly) and SIMT (CUDA) hardware, with an explanation of where each speedup comes from and where it stops.
+\item A measurement of gate-model QAOA, simulated on a GPU with CUDA-Q, against exact optima, and a Sub-QUBO decomposition that goes past the single-circuit qubit limit.
+\end{enumerate}
+
+Section~\ref{sec:rrl} reviews related work, Section~\ref{sec:formulation} states the objective, Section~\ref{sec:arch} the system, Section~\ref{sec:parallel} the parallel algorithms, Section~\ref{sec:setup} the experimental setup, Section~\ref{sec:results} the results, and Sections~\ref{sec:discussion}, \ref{sec:limitations}, and~\ref{sec:conclusion} discuss them.

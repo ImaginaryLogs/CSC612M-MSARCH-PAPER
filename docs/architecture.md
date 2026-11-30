@@ -3,33 +3,38 @@
 
 ```.txt
 /
-├── CMakeLists.txt             # Builds the C++/CUDA shared library
+├── run.sh, run.bat            # menus and entry point (WSL; native Windows)
+├── CMakeLists.txt             # builds the C++, C, NASM, CUDA and CUDA-Q modules
 ├── pyproject.toml             # Python package configuration
-├── scripts/                # simple build scripts
-├── include/
-│   ├── module.hpp          # only a skeleton
-│   └── benchmark.hpp       # benchmark skeletons
-├── src/
-│   ├── module_1.cpp        # example of using module.hpp
-│   └── benchmark.cpp       # benchmarking implementation 
-└── python/
-    ├── main.py
-    ├── orchestrator.py
-    ├── data_collectors.py
-    ├── module_inteface.py
-    ├── benchmark_analysis.py
-    ├── report.ipynb
-    └── validation.py
+├── scripts/                   # setup, native build and GPU profiling scripts
+├── include/                   # C and C++ headers (qaoa/ holds the QAOA ones)
+├── src/                       # one Python extension module per group of platforms
+│   ├── module_1.cpp           # exact_cpu: C++ exact search
+│   ├── module_1_avx.cpp       # exact_avx2: with exact_avx2.cpp and asm/exact_avx2.asm
+│   ├── module_2.cpp           # scalar: SA in C (sa_scalar.c)
+│   ├── module_2_avx.cpp       # avx2: with sa_avx2.c and asm/sa_avx2.asm
+│   ├── module_4_cuda.cpp      # exact_cuda, cuda, cuda_v2 (exact_cuda.cu, sa_cuda*.cu)
+│   └── module_3_qaoa.cpp      # qaoa: CUDA-Q (with qaoa/)
+├── bench/                     # stand-alone AVX2 and CUDA SA benchmarks
+├── tests/                     # C and C++ kernel tests, Python tests
+├── python/
+│   ├── main.py                # command line entry point
+│   ├── orchestrator.py        # runs the pipeline stages in order
+│   ├── data_collectors.py     # collects the data and builds the instance
+│   ├── module_interface.py    # the one boundary to the compiled modules
+│   ├── validation.py          # the judge and the brute-force check
+│   ├── benchmark_analysis.py  # sequential-vs-parallel comparison
+│   ├── evaluate.py            # the full evaluation pipeline (with eval_protocol.py)
+│   └── ...                    # study, plotting and profiling scripts
+├── data/                      # frozen raw data and saved study reports
+└── docs/                      # module guides, setup guides, papers and slides
 ```
 
-1. Main calls orchestrator, acts just as a cli.
-2. Orchestrator is considered a kind of composite class that calls a performs the next steps in the grand scheme
-    1. Data collectors collect drugs and stores them in data/ in whatever format. Maybe pkl.
-    2. Orchestrator begins executing runs for each module in a loop.
-    3. Module interface handles any io cpp / cuda interfacing.
-    4. Orchestrator stores results, maybe has data cache facade class to group these functionality to store results.
-    5. Validation checks results to see what is correct and not. This include a class of python code that brute forces the correct answers when flag is given
-    6. Benchmark analyzes analyzes timing of different runs.
-3. Report.ipynb just structures the data in a cohesive narrative.
+1. `main.py` is only the command line. It builds an `OrchestratorConfig` and runs the orchestrator.
+2. The orchestrator runs the stages in order:
+    1. The data collectors gather drugs, targets, the disease module and the interactome, and cache the raw responses under `data/raw/`.
+    2. Each requested platform solves the same instance through `module_interface.py`.
+    3. Validation re-scores every result and, when asked, brute-forces the exact optimum to check it.
+    4. Benchmark analysis compares the timings of the runs.
 
-Any cpp code are mades a cpp modular extension. Any related arguments that goes through between python modules should be wrapped in a data class. An example are the results coming from the cpp modules bundled in a data class called `RunResultsMessage` or something equivalent. Simplicity is key.
+The native solvers are Python extension modules; CUDA-Q runs in a separate worker process. Data passed between Python and the solvers is wrapped in data classes: `ModuleConfig` goes in and `RunResultsMessage` comes out. [`overview.md`](overview.md) describes each platform and [`modules/`](modules) each Python module.

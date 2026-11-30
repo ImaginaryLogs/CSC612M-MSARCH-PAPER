@@ -1,0 +1,42 @@
+% Results: qaoa_improvements -- \input by main.tex
+\subsection{Raising QAOA's success rate (laptop study)}
+\label{sec:qaoa-improve}
+
+Table~\ref{tab:improve} and Fig.~\ref{fig:improve} test the two fixes at $\lambda=2$. \textbf{One circuit}: the XY ansatz raised the pooled optimal rate on the five real instances from 12\% [4--30] to 92\% [75--98] (25 runs each, $p=1$). Every shot was valid, against 0--40\% for the standard circuit. At $n=21$ it was also 2.6$\times$ faster on the laptop (5.5~s vs.\ 14.4~s per solve), because its cost layer is sparse. Its one miss is $n=21$, $k=7$ (3 of 5): $\binom{21}{7}=116{,}280$ valid teams is the largest search space tested, and $p=1$ spreads probability over all of them. \textbf{Decomposition}: with exact windows (20 seeds), the window rules alone changed little (42\% to 45\% pooled). Kicks raised it to 64\%, and kicks plus 4 restarts to 89\% [81--94]. At $n=128$ the rate went from 0\% to 75\%. With real XY circuits in the windows, a lighter setting (5 kicks, 2 restarts, 3 seeds) raised 44\% to 67\%, at 63--90~s per solve instead of 6--8~s.
+
+\begin{table}[t]
+\centering
+\small
+\caption{QAOA success rate (optimal runs, 95\% Wilson interval), $\lambda=2$.}
+\label{tab:improve}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lll}
+\toprule
+\multicolumn{3}{l}{\emph{One circuit, $p=1$, real instances, 5 seeds each}} \\
+instance & standard & XY from Dicke \\
+\midrule
+$n=16$, $k=3$ & 0\% [0--43] & 100\% [57--100] \\
+$n=16$, $k=5$ & 60\% [23--88] & 100\% [57--100] \\
+$n=21$, $k=3$ & 0\% [0--43] & 100\% [57--100] \\
+$n=21$, $k=5$ & 0\% [0--43] & 100\% [57--100] \\
+$n=21$, $k=7$ & 0\% [0--43] & 60\% [23--88] \\
+pooled & 12\% [4--30] & 92\% [75--98] \\
+\midrule
+\multicolumn{3}{l}{\emph{Decomposition, exact windows, random start, 20 seeds}} \\
+$n$, $k$ & base & + rotate, swap, kicks, restarts \\
+\midrule
+16, 5 & 85\% [64--95] & 100\% [84--100] \\
+21, 7 (real) & 90\% [70--97] & 100\% [84--100] \\
+32, 5 & 30\% [15--52] & 100\% [84--100] \\
+64, 5 & 5\% [1--24] & 70\% [48--85] \\
+128, 5 & 0\% [0--16] & 75\% [53--89] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{54_qaoa_improvements.pdf}
+\caption{Left: one circuit, standard vs.\ XY mixer from a Dicke state. Right: decomposition success as the search options are added cumulatively (exact windows, 20 seeds).}
+\label{fig:improve}
+\end{figure}

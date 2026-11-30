@@ -2,9 +2,9 @@
 
 Step-by-step commands to build this project on a fresh machine, check that it works, run every study, and send the results back. Copy each block as written. Lines starting with `#` are comments.
 
-These commands are for the combined version of the code, which has `./run.sh` and builds AVX2 on Linux. That version is not on GitHub, so copy this project folder to the other machine (section 2). The `QA-validation` branch on GitHub has its own version of this guide, for its own code.
+These commands are for the combined version of the code, which has `./run.sh` and builds AVX2 on Linux. It is on GitHub's `main` branch; section 2 explains how to bring the project folder over. The `QA-validation` branch on GitHub has its own version of this guide, for its own code.
 
-The results so far come from an RTX 3050 Ti **Laptop** GPU (4 GB, 20 SMs). A bigger GPU helps in three places:
+The older GPU studies in `data/` come from an RTX 3050 Ti **Laptop** GPU (4 GB, 20 SMs); the [evaluation pipeline](../modules/evaluation.md#results-full-run-2026-11-30) has since been run on an RTX 5070 Ti (16 GB). A bigger GPU than the laptop's helps in three places:
 - **GPU simulated annealing** (more chains in flight).
 - **GPU exact search**: data-centre cards such as A100/H100 run FP64 at half rate, against 1/64 on GeForce.
 - **QAOA circuits**: the state vector needs 8 bytes × 2ⁿ, so more GPU memory means more qubits.

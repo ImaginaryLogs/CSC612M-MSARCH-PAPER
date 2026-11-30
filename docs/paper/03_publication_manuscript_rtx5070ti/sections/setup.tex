@@ -1,0 +1,40 @@
+% Experimental Setup -- \input by main.tex
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Data}
+
+Drug--target interactions come from DGIdb \cite{freshour2021dgidb}, gene identifiers and the curated AD module (16 genes, e.g.\ \textit{APP}, \textit{PSEN1}, \textit{PSEN2}, \textit{APOE}, \textit{MAPT}) from NCBI Gene, and the interactome from STRING \cite{szklarczyk2023string} at confidence $\ge 400$, restricted to its largest connected component: 625 genes and 14{,}738 interactions, with all 16 AD genes present. Raw responses are frozen with a SHA-256 manifest. Of 38 candidate drugs (approved AD drugs and repurposed agents from the pipeline reviews \cite{cummings2025pipeline,cummings2026pipeline}), 21 are eligible ($z<0$) in the main dataset and 16 in the all-targets variant. $z$-scores use 200 degree-matched random target sets in 5 degree bins, seed 1234. The two real datasets differ only in which drug targets are kept. \emph{All targets} uses every DGIdb target in the network (16 eligible drugs). \emph{No PK genes}, the main dataset, removes 65 pharmacokinetic genes before scoring: the CYP450 and UGT drug-metabolizing enzymes, ABC efflux and SLC uptake transporters, albumin and FMO5. These genes are targets of many drugs because they metabolize or move the drug, not because the drug acts through them, and they pull unrelated drugs together in the network. Removing them raises the eligible drugs to 21. The removed SLC set includes the monoamine transporters SLC6A2/3/4, which are genuine pharmacological targets of bupropion and the SSRIs, so this filter is conservative for those drugs. The interactome is a 625-gene STRING subnetwork seeded by the targets and AD genes, not the genome-wide interactome of Cheng et al.\ \cite{cheng2019combinations} named in our proposal. Distances in a seeded subnetwork are shorter, and $z$-scores are relative to degree-matched nodes \emph{within} it, so absolute $z$ values are not comparable with genome-wide studies, though the ranking procedure is the same.
+
+Synthetic instances draw $w\in(0.1,1]$ and $P\in[0,1]$ uniformly, so every pair carries a penalty. The desktop speed and answer-quality runs use 15 of them: $n\in\{128,256,512,1024,2048\}$ by $k\in\{3,5,8\}$, with $\lambda=1$ and seed 2026. The single QAOA circuits use $n\in\{12,16,20\}$ with $k\in\{3,5\}$.
+
+\subsection{Hardware and software}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Hardware and software.}
+\label{tab:hw}
+\begin{tabularx}{\columnwidth}{>{\raggedright\arraybackslash}p{1.8cm}X}
+\toprule
+Used for & Platform \\
+\midrule
+Desktop results (all backends) & Intel Core Ultra 7 265KF (Arrow Lake; 8 performance and 12 efficiency cores), one thread per CPU solver, timing thread pinned to a WSL virtual CPU, Windows ``High performance'' plan; NVIDIA GeForce RTX 5070 Ti, 16~GB, driver 610.88; Ubuntu 26.04 in WSL; GCC 15.2, NASM 3.01, CUDA 13.1.1, CUDA-Q 0.17.0 \\
+AVX2 kernel benchmark (Table~\ref{tab:avx2}) & The same CPU, pinned to one P-core; Windows 11; MinGW-w64 GCC 16.1; NASM 3.02 \\
+Laptop QAOA studies (Section~\ref{sec:laptop-studies}) & NVIDIA GeForce RTX 3050 Ti Laptop GPU, 4~GB; AMD Ryzen 5 5600H; Arch Linux; CUDA-Q 0.17.0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Table~\ref{tab:hw} lists the machines. The desktop results come from one run of the evaluation pipeline (\texttt{python/evaluate.py}) on 30 November 2026, which recorded code commit \texttt{250f209} with uncommitted changes; all 12 of its stages passed in 44.6 minutes of stage time. Unless stated otherwise, every speedup compares two backends on the desktop.
+
+\subsection{Metrics}
+
+\begin{itemize}
+\item \textbf{Correctness}: the judge's verdict; agreement between platforms in decisions, team, energy and tie count; and optimality where the exact optimum is known.
+\item \textbf{Time}: 2 warm-up runs, then the median of 10 runs with its interquartile range. The CPU is timed with \texttt{steady\_clock} around the solver and the GPU with CUDA events. A \emph{solver call} is the whole native call, including host set-up; exact-search times are whole calls. The GPU is kept busy for 0.5~s before each setting, because it lowers its clocks when idle.
+\item \textbf{Work}: speed runs use $\max(20, 25600/n)$ sweeps and time-to-answer runs $\max(20, 102400/n)$; every platform gets the same seeds, sweeps and float arithmetic. Temperatures fall geometrically from $T_0$ to $T_1$, set per problem so that about 80\% of uphill swaps are accepted at the start and 0.1\% at the end.
+\item \textbf{Throughput}: proposals per second from the median solver call, compared at the same number of chains. CPU rates above 64 chains are estimates from a fit of set-up time plus time per chain.
+\item \textbf{Time to answer} (TTA): $t_{\text{run}}\cdot\lceil \ln 0.01/\ln(1-p_{\text{succ}})\rceil$, the time to reach the reference with 99\% confidence, with $t_{\text{run}}$ the median solver call and $p_{\text{succ}}$ the share of 20 seeds that reach it, each solver at its best number of chains. The reference is the exact optimum for 8 problems and the best answer of two long \texttt{cuda\_v2} runs with 16{,}384 chains (\emph{best known}, not proven optimal) for the other 7.
+\item \textbf{QAOA}: each run keeps the best valid sample of 8{,}192 shots. Success counts are shown beside the number that random sampling with the same shots would be expected to reach.
+\end{itemize}

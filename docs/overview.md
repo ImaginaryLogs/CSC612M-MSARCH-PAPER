@@ -32,15 +32,17 @@ data_collectors.py  ->  Instance  ->  module_interface.py (per platform)  ->  va
 | Platform | What it is | Status |
 |---|---|---|
 | `exact_cpu` | C++ brute force: every `k`-combination, `O(C(n,k)*k^2)` — the verified oracle every other platform is checked against | **Built** (`include/module.hpp` + `src/module_1.cpp`) |
-| `exact_avx2` | The same exact search, each team's last drug scored four at a time in NASM assembly (`ymm` registers) | **Built** (`src/asm/exact_avx2.asm` + `src/exact_avx2.cpp` + `src/module_1_avx.cpp`); same team, energy and tie count as `exact_cpu`, bit for bit — see [`modules/exact-avx2.md`](modules/exact-avx2.md) |
-| `scalar` | Simulated annealing (swap moves), plain scalar C — the reference the SIMD/GPU versions must match decision-for-decision | **Built**, float mode (`src/sa_scalar.c` + `src/module_2.cpp`); integer deterministic mode still open — see `docs/TODO.md` |
-| `avx2` | The same SA, hot loop in NASM assembly (`ymm` registers): g update, 8-lane Philox, 8-wide speculative accept test | **Built** (`src/asm/sa_avx2.asm` + `src/sa_avx2.c` + `src/module_2_avx.cpp`); same decisions as `scalar`, 2.2–3.7× faster — see [`modules/sa-avx2.md`](modules/sa-avx2.md) |
+| `exact_avx2` | The same exact search, each team's last drug scored four at a time in NASM assembly (`ymm` registers) | **Built** (`src/asm/exact_avx2.asm` + `src/exact_avx2.cpp` + `src/module_1_avx.cpp`); same team, energy and tie count as `exact_cpu`, bit for bit; 6.3–10.5× faster by whole call — see [`modules/exact-avx2.md`](modules/exact-avx2.md) |
+| `scalar` | Simulated annealing (swap moves), plain scalar C — the reference the SIMD/GPU versions must match decision-for-decision | **Built**, float mode (`src/sa_scalar.c` + `src/module_2.cpp`); the proposal's integer deterministic mode was not built |
+| `avx2` | The same SA, hot loop in NASM assembly (`ymm` registers): g update, 8-lane Philox, 8-wide speculative accept test | **Built** (`src/asm/sa_avx2.asm` + `src/sa_avx2.c` + `src/module_2_avx.cpp`); same decisions as `scalar`; 2.4–3.5× faster at 64 chains — see [`modules/sa-avx2.md`](modules/sa-avx2.md) |
 | `cuda` | SA with many independent chains, one GPU thread per chain (v1) | **Built** (`src/sa_cuda.cu` + `src/module_4_cuda.cpp`); same decisions as `scalar` and `avx2` — see [`modules/sa-cuda.md`](modules/sa-cuda.md) |
-| `cuda_v2` | The same, one warp (32 threads) per chain, `g` in shared memory (v2); also accepted as `cuda_warp` | **Built** (`src/sa_cuda_v2.cu`); same decisions as `cuda`, `scalar` and `avx2`; faster than v1 at every size and chain count measured, except a tie at n = 64 with 16,384 or more chains; 13–63× one AVX2 thread running many chains (38× at n = 2,048) |
-| `qaoa` | Standard QAOA on CUDA-Q's GPU state-vector simulator, penalty-encoded `k`-exactly constraint; Sub-QUBO decomposition (`qaoa_window`) past 26 qubits | **Built** (`src/module_3_qaoa.cpp`, `src/qaoa/`) — see [`modules/qaoa-cudaq.md`](modules/qaoa-cudaq.md) |
-| `exact_cuda` | GPU exact search, cross-checked against `exact_cpu` | **Built** (`src/exact_cuda.cu` + `src/module_4_cuda.cpp`); same team, energy and tie count as `exact_cpu`, bit for bit — see [`modules/exact-cuda.md`](modules/exact-cuda.md) |
+| `cuda_v2` | The same, one warp (32 threads) per chain, `g` in shared memory (v2); also accepted as `cuda_warp` | **Built** (`src/sa_cuda_v2.cu`); same decisions as `cuda`, `scalar` and `avx2`; faster than v1 at every size and chain count measured, except a tie at n = 64 with 16,384 or more chains; 28–60× the swaps per second of one AVX2 thread, each at its best chain count (CPU rates at high chain counts are estimates) |
+| `qaoa` | QAOA on CUDA-Q's GPU state-vector simulator (no quantum hardware): a penalty-encoded standard circuit or an XY circuit that keeps exactly `k` drugs; Sub-QUBO decomposition (windows) past 26 qubits | **Built** (`src/module_3_qaoa.cpp`, `src/qaoa/`) — see [`modules/qaoa-cudaq.md`](modules/qaoa-cudaq.md) |
+| `exact_cuda` | GPU exact search, cross-checked against `exact_cpu` | **Built** (`src/exact_cuda.cu` + `src/module_4_cuda.cpp`); same team, energy and tie count as `exact_cpu`, bit for bit; up to 44.7× faster by whole call — see [`modules/exact-cuda.md`](modules/exact-cuda.md) |
 
-`exact_cpu` exists specifically to make the rest of this list checkable: once `scalar`/`avx2`/`cuda` exist, `OrchestratorConfig.brute_force_check=True` runs the same instance through the oracle and flags any heuristic answer that isn't actually optimal.
+The speed figures in this table are from the [full evaluation run of 2026-11-30](modules/evaluation.md#results-full-run-2026-11-30) (Core Ultra 7 265KF with one CPU thread, RTX 5070 Ti, WSL), except the v1-against-v2 comparison, which is from the sweep in [`modules/sa-cuda.md`](modules/sa-cuda.md).
+
+`exact_cpu` exists specifically to make the rest of this list checkable: `OrchestratorConfig.brute_force_check=True` runs the same instance through the oracle and flags any heuristic answer that isn't actually optimal.
 
 ## Why this split (Python orchestrates, C++/CUDA/CUDA-Q solve)
 
@@ -50,5 +52,6 @@ Keeping every solver behind one typed boundary (`ModuleConfig`/`RunResultsMessag
 
 - [`architecture.md`](architecture.md) — file structure and where logic lives
 - [`modules/`](modules) — one doc per `python/` module
-- [`TODO.md`](TODO.md) — build-out plan and schedule
-- `docs/paper/01_drug_candidacy_proposal/` — the full academic writeup (problem, related work, formulation, evaluation plan)
+- Final paper, in two versions: [laptop GPU results (RTX 3050 Ti)](paper/02_publication_manuscript/main.pdf) and [desktop results (RTX 5070 Ti)](paper/03_publication_manuscript_rtx5070ti/main.pdf)
+- [Final presentation slides](presentation/CSC612M_Final_Project_Slides.pdf)
+- `docs/paper/01_drug_candidacy_proposal/` — the proposal's sources (problem, related work, formulation, evaluation plan)

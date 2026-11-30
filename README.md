@@ -7,10 +7,10 @@
 [![CUDA](https://img.shields.io/badge/CUDA-exact%20%2B%20SA%20v1%2Fv2-76B900?logo=nvidia&logoColor=white)](docs/modules/sa-cuda.md)
 [![CUDA--Q](https://img.shields.io/badge/CUDA--Q-QAOA%20built-brightgreen?logo=nvidia&logoColor=white)](docs/modules/qaoa-cudaq.md)
 [![Build](https://img.shields.io/badge/build-CMake%20%2B%20uv-informational)](CMakeLists.txt)
-[![Status](https://img.shields.io/badge/status-active%20development-yellow)](docs/TODO.md)
+[![Status](https://img.shields.io/badge/status-active%20development-yellow)](docs/overview.md#platforms-and-where-each-one-stands)
 [![Last Commit](https://img.shields.io/github/last-commit/ImaginaryLogs/CSC612M-MSARCH-PAPER)](https://github.com/ImaginaryLogs/CSC612M-MSARCH-PAPER/commits)
 
-Selects the best *k*-drug combination against an Alzheimer's-disease gene module, using network-proximity scoring (reward `w`, pairwise overlap penalty `P`) turned into a QUBO/Ising objective. The same objective is solved and benchmarked across four platforms — scalar C++, AVX2 assembly, CUDA, and CUDA-Q (QAOA) — against an exact C++ brute-force oracle that verifies every heuristic answer. Python orchestrates; the solvers are native extensions it calls through one typed boundary (`ModuleConfig` in, `RunResultsMessage` out) so nothing downstream has to know which backend produced a result.
+Selects the best *k*-drug combination against an Alzheimer's-disease gene module, using network-proximity scoring (reward `w`, pairwise overlap penalty `P`) turned into a QUBO/Ising objective. The same objective is solved and benchmarked across four platforms: sequential C/C++, AVX2 assembly, CUDA, and CUDA-Q (QAOA on a GPU simulator, not quantum hardware). An independent judge re-scores every answer. Heuristic answers are compared with a reference: the exact optimum where one was computed, otherwise the best answer found by long annealing runs. Python orchestrates; the solvers are native extensions it calls through one typed boundary (`ModuleConfig` in, `RunResultsMessage` out) so nothing downstream has to know which backend produced a result.
 
 Built for the CSC612M Computer Architecture integrating project (1st Term, SY 2026–2027).
 
@@ -22,7 +22,6 @@ Built for the CSC612M Computer Architecture integrating project (1st Term, SY 20
 - [`docs/setup/cuda-q.md`](docs/setup/cuda-q.md) — installing CUDA-Q / `nvq++` (Arch Linux, Windows via WSL 2) for the `qaoa` platform
 - [`docs/setup/run-on-another-machine.md`](docs/setup/run-on-another-machine.md) — exact commands to build, test and run every study on another (bigger-GPU) machine and send the results back
 - API reference: run `doxygen` in the repository root (config in [`Doxyfile`](Doxyfile)) and open `docs/doxygen/html/index.html`. It covers the C/C++ headers and sources and the Python modules
-- [`docs/TODO.md`](docs/TODO.md) — the build-out plan and schedule (C++ + AVX2 first, CUDA + CUDA-Q after Milestone 2)
 
 ## Running it
 
@@ -44,7 +43,16 @@ The menu's **P runs the whole test pipeline** for C, AVX2, CUDA and the quantum 
 
 On Windows without WSL, `run.bat` offers the same menu with a native build (everything except `qaoa`, which needs CUDA-Q).
 
-## Proposal
+## Documentation
 
-[Watch the proposal video](https://drive.google.com/file/d/1FQ-T5fcMrj9heX-RddqpMa3wIlaA1rqf/view) · [Read the original proposal](docs/paper/611M_G6_ProjectProposal.pdf) 
-· [Watch the midterm milestone video](https://drive.google.com/file/d/1Q2t4tD4Glh2Z_xHcH0ZZbYz38IUtpz8q/view?usp=sharing) · [Read the Midterm Update](docs/paper/CSC612_Midterm_Update.pdf)
+### Final
+
+[Read the paper (laptop GPU results, RTX 3050 Ti)](docs/paper/02_publication_manuscript/main.pdf) · [Read the paper (desktop results, RTX 5070 Ti)](docs/paper/03_publication_manuscript_rtx5070ti/main.pdf) · [Watch the recording](https://zoom.us/rec/share/l6IP6A1VcjH2gjfuaVU_qcqUhLexy677fn9Bx8SP7HhDXwfNpRyurPwMe0qU5XOT.tXLQMQzck8EB_sNf?startTime=1796066766000) (passcode: `9U3CB?Vd`) · [View the presentation slides](docs/presentation/CSC612M_Final_Project_Slides.pdf)
+
+### Midterm milestone
+
+[Watch the midterm milestone video](https://drive.google.com/file/d/1Q2t4tD4Glh2Z_xHcH0ZZbYz38IUtpz8q/view?usp=sharing) · [Read the Midterm Update](docs/paper/CSC612_Midterm_Update.pdf)
+
+### Proposal
+
+[Watch the proposal video](https://drive.google.com/file/d/1FQ-T5fcMrj9heX-RddqpMa3wIlaA1rqf/view) · [Read the original proposal](docs/paper/611M_G6_ProjectProposal.pdf)

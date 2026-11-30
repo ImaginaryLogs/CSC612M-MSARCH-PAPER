@@ -1,0 +1,32 @@
+% Results: simd_avx2 -- \input by main.tex
+\subsection{SIMD: AVX2 versus scalar SA}
+
+\begin{table}[t]
+\centering
+\small
+\caption{AVX2 SA speedup in the stand-alone benchmark (Windows; single chain, $k=5$, million proposals/s).}
+\label{tab:avx2}
+\begin{tabular}{rrrrrr}
+\toprule
+$n$ & scalar & auto-vec & AVX2 & vs.\ scalar & vs.\ auto-vec \\
+\midrule
+64   & 55.5 & 82.3 & 120.6 & 2.17$\times$ & 1.47$\times$ \\
+128  & 48.0 & 76.2 & 119.3 & 2.48$\times$ & 1.57$\times$ \\
+256  & 35.6 & 62.1 & 107.8 & 3.03$\times$ & 1.74$\times$ \\
+512  & 23.2 & 53.2 & 79.3  & 3.42$\times$ & 1.49$\times$ \\
+1024 & 13.1 & 34.9 & 46.9  & 3.58$\times$ & 1.35$\times$ \\
+2048 & 6.3  & 15.4 & 18.6  & 2.98$\times$ & 1.21$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In the stand-alone benchmark, the $g$-update kernel alone is 4.2$\times$ faster at $n=64$, peaks at 7.6$\times$ at $n=1024$, and falls to 4.0$\times$ at $n=16{,}384$, where it is memory-bound. The 8-lane Philox is 3.7$\times$ faster per block. Over the whole annealing loop (Table~\ref{tab:avx2}), AVX2 is 2.2--3.7$\times$ faster than scalar across $k\in\{3,5,8\}$ and 1.2--1.7$\times$ faster than GCC's \texttt{-O3 -march=native} auto-vectorized build. In the cold regime ($T=0.001$, almost nothing accepted) the gain is 3.2--4.3$\times$, driven by the 8-wide Philox and speculative test; in the hot regime ($T=8$, about 95\% accepted) it is 2.9--4.0$\times$, driven by the $g$ update (Fig.~\ref{fig:avx2}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\columnwidth]{43_avx2_speedup.pdf}
+\caption{AVX2 speedups on one Core Ultra 7 265KF core (stand-alone benchmark under Windows): the $g$-update kernel and the whole annealing loop against scalar and GCC \texttt{-O3 -march=native} auto-vectorization.}
+\label{fig:avx2}
+\end{figure}
+
+\textbf{In the desktop pipeline} (WSL), the AVX2 backend made 2.4--3.5$\times$ as many proposals per second as the scalar C backend at 64 chains across the 15 problems. \textbf{One chain gains less}, because every CPU solve first builds $\lambda P$ once, in $O(n^2)$ time on one thread. At $n=2048$, $k=5$ that set-up takes about 22.6~ms of a 24.5~ms AVX2 call (92\%), so one AVX2 chain is only 1.15$\times$ as fast as one scalar chain; at 64 chains the ratio is 2.6$\times$, and the fit of set-up plus time per chain puts its limit at 2.87$\times$, as Amdahl's law predicts for a serial part that is paid once. The fit uses the 1-chain and 64-chain timings, so it explains them rather than predicting them independently.

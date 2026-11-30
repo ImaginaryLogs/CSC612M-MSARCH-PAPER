@@ -1,0 +1,25 @@
+% Results: correctness -- \input by main.tex
+\subsection{Correctness across platforms}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Correctness checks. All passed.}
+\label{tab:correctness}
+\begin{tabularx}{\columnwidth}{>{\raggedright\arraybackslash}p{2.6cm}X}
+\toprule
+Check & Result \\
+\midrule
+exact\_cpu vs.\ Python oracle & same best team and tie count \\
+exact\_avx2 and exact\_cuda vs.\ exact\_cpu & same team, energy (bit for bit) and tie count; desktop run: $k=3$, $n=128$--$512$ \\
+scalar vs.\ avx2, cuda, cuda\_v2 & identical decisions (first 20{,}000 per chain, 64 chains), team, energy and counts on all 15 large problems \\
+Desktop cross-platform comparisons & 18 of 18 identical \\
+Desktop test suite & 4 of 4 C and CUDA tests; 249 Python tests \\
+Real data, 3 drugs (pipeline check) & all 12 results optimal and confirmed by the judge \\
+SA on real data, $n=21$ & optimal for $k\in\{2,3,4,7\}$ \\
+QUBO, all $2^{16}$ patterns & minimizer valid and equal to exact search ($k\in\{3,5\}$, $\alpha\in\{1.1,2,4\}$) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Table~\ref{tab:correctness} summarizes the verification. Heuristic answers are scored against the exact optimum where it is known and otherwise against a best-known reference.

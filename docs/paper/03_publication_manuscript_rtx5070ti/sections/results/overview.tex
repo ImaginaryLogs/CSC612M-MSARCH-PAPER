@@ -1,0 +1,40 @@
+% Results: overview -- \input by main.tex
+\subsection{Overview: time to answer on the desktop}
+\label{sec:overview}
+
+\begin{table*}[t]
+\centering
+\caption{Time to answer (99\% confidence) on the desktop, each annealer at its best number of chains. \textbf{Bold}: fastest annealer. $^\dagger$: the 95\% ranges of the fastest CPU and the fastest GPU solver overlap, so 20 seeds do not settle which is faster. ``exact'' and ``best known'' name the kind of reference. QAOA windows has one setting and 5 seeds; ``never'': no run reached the reference.}
+\label{tab:summary}
+\footnotesize
+\begin{tabular}{rrlrrrrr}
+\toprule
+$n$ & $k$ & reference & C (scalar) & AVX2 & CUDA v1 & CUDA v2 & QAOA windows \\
+\midrule
+128 & 3 & exact & 1.96 ms & \textbf{716 $\mu$s} & 121 ms & 13.6 ms & never \\
+128 & 5 & exact & 7.55 ms & \textbf{2.54 ms} & 115 ms & 12.6 ms & 3.13 s \\
+128 & 8 & best known & 29.9 ms & \textbf{10.5 ms}$^\dagger$ & 121 ms & 13.7 ms & never \\
+256 & 3 & exact & 7.84 ms & \textbf{2.70 ms} & 226 ms & 18.9 ms & never \\
+256 & 5 & exact & 54.1 ms & \textbf{17.4 ms}$^\dagger$ & 222 ms & 19.0 ms & never \\
+256 & 8 & best known & 72.5 ms & 23.5 ms & 207 ms & \textbf{18.4 ms}$^\dagger$ & never \\
+512 & 3 & exact & 26.1 ms & \textbf{9.63 ms} & 415 ms & 23.7 ms & never \\
+512 & 5 & exact & 226 ms & 64.4 ms & 393 ms & \textbf{23.0 ms}$^\dagger$ & never \\
+512 & 8 & best known & 333 ms & 97.0 ms & 362 ms & \textbf{22.6 ms}$^\dagger$ & never \\
+1{,}024 & 3 & exact & 407 ms & 118 ms & 788 ms & \textbf{38.1 ms} & never \\
+1{,}024 & 5 & best known & 399 ms & 114 ms & 741 ms & \textbf{37.3 ms} & never \\
+1{,}024 & 8 & best known & 8.87 s & 2.56 s & 760 ms & \textbf{71.5 ms} & never \\
+2{,}048 & 3 & exact & 675 ms & 284 ms & 1.53 s & \textbf{75.2 ms}$^\dagger$ & never \\
+2{,}048 & 5 & best known & 8.45 s & 3.20 s & 1.50 s & \textbf{146 ms} & never \\
+2{,}048 & 8 & best known & 24.11 s & 8.39 s & 1.42 s & \textbf{147 ms} & never \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{82_rtx5070ti_tta.pdf}
+\caption{Time to answer against $n$ for $k=3$, 5 and 8 on the desktop. Dashed black: the fastest exact search, by whole call, where it was timed.}
+\label{fig:scaling}
+\end{figure*}
+
+Table~\ref{tab:summary} and Fig.~\ref{fig:scaling} show three regimes. \textbf{Small, easy problems}: the AVX2 annealer is first on all of $n=128$, on $n=256$ with $k\le5$, and on $n=512$ with $k=3$, because a GPU call costs several milliseconds even for one chain. \textbf{Larger and harder problems}: \texttt{cuda\_v2} is first on the other 9, including all six with $n\ge1024$, where it is 3.1--57$\times$ sooner than AVX2. \textbf{Against exact search}: at $k=3$, checking every team is still faster than any annealer up to $n=1024$ (12.7~ms against 38.1~ms there), and annealing wins only at $n=2048$ (75.2 against 92.6~ms). At $k=5$ the fastest annealer is about 12$\times$ faster than the fastest exact search at $n=128$ and over 50$\times$ at $n=256$ (17.4 against 987~ms). Exact search also proves its answer, which no annealer does. The windowed QAOA solver reaches the reference on one problem only.

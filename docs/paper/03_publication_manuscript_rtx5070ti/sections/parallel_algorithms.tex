@@ -1,0 +1,95 @@
+% Parallel Algorithms -- \input by main.tex
+\section{Parallel Algorithms}
+\label{sec:parallel}
+% Adapted from proposal sections/methodology.tex and appendices/classical_solvers.tex,
+% updated to match what was built (docs/modules/*.md).
+
+\subsection{Exact search: C++ oracle}
+
+\texttt{exact\_cpu} enumerates every $k$-subset in lexicographic order, scores it in double precision, and returns the best energy, the lexicographically smallest optimal team and the number of tied optima. It costs $O(\binom{n}{k}k^2)$, and the other exact searches must match it bit for bit.
+
+\subsection{Exact search in AVX2}
+
+\texttt{exact\_avx2} runs the same search on one thread in NASM. In lexicographic order, teams that share their first $k-1$ drugs are neighbors, with the last drug $j$ rising. For each such prefix the driver sums once what precedes $j$ in the oracle's order, and the kernel then scores four values of $j$ per pass, one per 64-bit lane of a \texttt{ymm} register, adding FP64 values in exactly the oracle's order (floating-point addition is not associative). The four values of $w_j$ and $P_{sj}$ are neighboring floats, so plain loads serve in place of gathers; no fused multiply-add is used, a masked load handles the last one to three drugs, and one comparison per pass finds the lanes that need the oracle's best-and-tie rule.
+
+\subsection{Exact search on CUDA}
+
+The $\binom{n}{k}$ teams are numbered $0,\dots,\binom{n}{k}-1$ in lexicographic order and searched in launches of about 0.1~s, so that a long search cannot trip the Windows GPU watchdog. In each launch a thread takes a contiguous range of ranks, decodes its first team with the combinatorial number system, advances in place, and scores each team in FP64 in the oracle's order. A tree reduction in shared memory and then a host reduction keep the lowest energy, break ties by the lowest rank (the team the oracle would keep) and add up tie counts. $w$ and $P$ are copied into shared memory when they fit and read through the read-only cache otherwise. Fused multiply-add is disabled, so energy and tie count agree with the oracle bit for bit.
+
+\subsection{Simulated annealing with swap moves}
+
+Each chain holds exactly $k$ drugs and repeatedly proposes swapping one chosen drug $i$ for one unchosen drug $j$. A helper array $g_v=-w_v+\lambda\sum_{l\in\Sel}P_{vl}$ makes the energy change of any swap an $O(1)$ calculation,
+\begin{equation}
+\Delta E=g_j-g_i-\lambda P_{ij},
+\end{equation}
+and an accepted swap updates every entry,
+\begin{equation}
+g\leftarrow g+\lambda P_{:,j}-\lambda P_{:,i},
+\label{eq:gupdate}
+\end{equation}
+an add and a subtract over two columns of $\lambda P$. This is the line SIMD and SIMT accelerate (Algorithm~\ref{alg:sa}). Temperatures fall geometrically from $T_0$ to $T_1$ over $S$ sweeps; one sweep is $n$ proposals. Random numbers come from Philox4x32-10 \cite{salmon2011parallel}, keyed by (seed, chain, step), so every platform draws the same stream.
+
+\begin{algorithm}[t]
+\caption{Swap-move SA, one chain (the same logic on every platform)}
+\label{alg:sa}
+\small
+\begin{tabbing}
+99:\ \=\hspace{1.1em}\=\hspace{1.1em}\=\hspace{1.1em}\=\kill
+1:\> random team of $k$ drugs; compute $g$; $E\gets f(\Sel)$ \\
+2:\> \textbf{for} sweep $s=0,\dots,S-1$ \textbf{do} \\
+3:\> \> \textbf{for} $q=1,\dots,n$ \textbf{do} \\
+4:\> \> \> $(r_0,r_1,r_2,\cdot)\gets\textsc{Philox}(\text{seed},\text{chain},\text{step})$ \\
+5:\> \> \> $i\gets \texttt{in}[r_0 \bmod k]$;\ $j\gets \texttt{out}[r_1 \bmod (n-k)]$ \\
+6:\> \> \> $\Delta E\gets g_j-g_i-\lambda P_{ij}$ \\
+7:\> \> \> \textbf{if} $\Delta E\le 0$ \textbf{or} $\Delta E < T_s L[r_2]$ \textbf{then} \quad ($L$: $-\ln u$) \\
+8:\> \> \> \> $g\gets g+\lambda(P_{:,j}-P_{:,i})$ \quad (vectorized) \\
+9:\> \> \> \> swap $i,j$;\ $E\gets E+\Delta E$;\ track best
+\end{tabbing}
+\end{algorithm}
+
+\subsection{SA in AVX2 assembly}
+
+The \texttt{avx2} backend runs the whole chain loop in hand-written NASM (Linux and Windows) using 256-bit \texttt{ymm} registers. It vectorizes three things: (1) the $g$ update \eqref{eq:gupdate}, eight FP32 lanes per instruction over 32-byte-aligned, padded columns of $\lambda P$; (2) an 8-lane Philox that generates eight proposals' random numbers at once; and (3) an 8-wide \emph{speculative} pass, used when the previous batch accepted at most one proposal, that gathers $g_i$, $g_j$ and $\lambda P_{ij}$ for eight upcoming proposals, computes eight $\Delta E$ and eight accept tests, and jumps to the first accepted lane with \texttt{vmovmskps} and \texttt{tzcnt}. In the cold, mostly-rejecting part of the anneal one pass decides eight steps; it adds 60\% throughput there in the stand-alone benchmark (380 vs.\ 236 Msteps/s at $T=0.001$). Every float operation matches the scalar C backend in order, with no FMA contraction or reassociation, so for a fixed seed the two make identical accept/reject decisions; this is checked by the cross-platform trace test (T7). Listing~\ref{lst:gupdate} shows the $g$ update: four \texttt{ymm} registers per 128-byte block (32 drugs), with the subtraction before the addition so each lane rounds exactly as the scalar $g_v + (\lambda P_{jv} - \lambda P_{iv})$.
+
+\begin{listing}[t]
+\scriptsize
+\begin{verbatim}
+.block:
+  vmovaps ymm0, [%2 + %5]       ; lambda*P[j][v..v+7]
+  vmovaps ymm1, [%2 + %5 + 32]  ; ... 4 x 8 floats
+  vmovaps ymm2, [%2 + %5 + 64]
+  vmovaps ymm3, [%2 + %5 + 96]
+  vsubps  ymm0, ymm0, [%3 + %5] ; - lambda*P[i][v..]
+  ...                           ; ymm1..ymm3 likewise
+  vaddps  ymm0, ymm0, [%1 + %5] ; + g[v..]
+  ...
+  vmovaps [%1 + %5], ymm0       ; store g
+  ...
+  add     %5, 128
+  cmp     %5, %6
+  jb      .block
+\end{verbatim}
+\caption{The $g$ update in \texttt{src/asm/sa\_avx2.asm} (\texttt{G\_UPDATE} macro; \%1 = $g$, \%2 = row $j$, \%3 = row $i$, \%5 = byte offset).}
+\label{lst:gupdate}
+\end{listing}
+
+\subsection{SA on CUDA}
+\label{sec:cudasa}
+
+Two kernels run $R$ independent chains of Algorithm~\ref{alg:sa}. \textbf{Version~1} (\texttt{cuda}) runs one chain per thread, 32 threads per block. Its per-chain arrays are interleaved across chains in global memory, with $g$ interleaved in groups of four drugs (one \texttt{float4} per group), and each pass of the update loop loads 32 drugs from each of the two rows of $\lambda P$ through the read-only cache. \textbf{Version~2} (\texttt{cuda\_v2}) runs one chain per warp, four chains per 128-thread block, with each chain's $g$ and team in shared memory; on our GPU one chain per block fits up to $n=16{,}896$, and beyond that $g$ moves to global memory, up to $n=50{,}688$. On an accepted swap, lane $\ell$ updates the four-drug groups $\ell,\ell+32,\dots$, so the warp's loads cover contiguous 512-byte blocks. By default v2 proposes speculatively: lane $\ell$ judges the proposal of step $s+\ell$ against the current state, and \texttt{\_\_ballot\_sync} finds the first lane that accepts. The steps before it are rejections, exactly as they would have been one at a time; that lane is committed, and the later steps are judged again. This is exact because Philox depends only on (seed, chain, step). Chains never communicate. Both kernels repeat the scalar code operation for operation: the same Philox stream, the same float expressions, host-built temperature and $-\ln u$ tables, the same rebuild of $g$ every 1{,}000 accepted swaps, and no fused multiply-add. A run is split into launches of about 0.1~s with each chain's state kept in GPU memory, and the winning chain is chosen on the host by its exact FP64 energy, the lowest chain number winning ties. The laptop figures of the original paper came from an earlier pair of kernels that these replace.
+
+\subsection{QAOA on CUDA-Q}
+
+The \texttt{qaoa} backend is native C++ compiled with \texttt{nvq++} and runs on CUDA-Q's \texttt{nvidia} target (cuStateVec, FP32). The circuit starts in $|+\rangle^{\otimes n}$; each of $p$ layers applies $R_Z(2\gamma h_i)$ on every qubit, a $ZZ$ rotation (CX--$R_Z(2\gamma J_{ij})$--CX) on every pair, and $R_X(2\beta)$ on every qubit. For $p=1$ the angles start from the best point of a $20\times20$ grid and are refined by COBYLA; for $p>1$, from INTERP \cite{zhou2020qaoa} plus two random starts, with at most 300 evaluations each. After tuning, 8{,}192 shots are drawn; the result is the best \emph{valid} sample (exactly $k$ ones), never repaired. Because the penalty couples every pair, each layer has $\binom{n}{2}$ two-qubit rotations, and the solver caps one circuit at 26 qubits by default ($2^{26}$ single-precision amplitudes are 512~MiB).
+
+\textbf{XY mixer from a Dicke state.} The standard circuit samples all $2^n$ patterns, but only $\binom{n}{k}$ are valid. The \texttt{xy} ansatz never leaves them \cite{hadfield2019qaoa,wang2020xy}. It starts in the Dicke state $|D^n_k\rangle$, the equal superposition of every $k$-drug team, prepared deterministically with the split-and-cyclic-shift circuit of B\"artschi and Eidenbenz \cite{bartschi2019dicke} ($O(kn)$ CX and singly or doubly controlled $R_Y$ gates). It replaces $R_X$ with a ring of XY gates $e^{-i\beta(XX+YY)/2}$ on qubits $(0,1),\dots,(n-1,0)$, each built as $R_{XX}(\beta)R_{YY}(\beta)$. Every gate preserves the Hamming weight, so every shot picks exactly $k$ drugs. The cost layer then needs no penalty: it encodes $f$ itself, whose couplings are only the nonzero $\lambda P_{ij}$ (on the real data, 118 instead of 420 two-qubit gates per layer at $n=21$). We verified the Dicke preparation by sampling: every weight-$k$ string appears in near-equal numbers and no other string appears.
+
+\subsection{Sub-QUBO decomposition}
+
+To go past 26 qubits, the decomposed solver keeps a valid global team and repeatedly solves an $m$-qubit window around it. It starts from a greedy team (add the drug that lowers $f$ most, $k$ times) or a random team. Each window is the current team plus $m-k$ outsiders: half with the lowest $g_j$ (the energy change if $j$ joined) and half random, seeded per round. All other drugs are fixed to 0 and folded into the window's QUBO, which must still choose exactly $k$, so the current team is one of its valid answers. The window is solved by the unchanged QAOA solver, and its best valid sample replaces the team only if it lowers the global energy, so the energy never increases. Rounds stop after three without improvement or after 20 rounds. The method is related to qbsolv \cite{booth2017partitioning}.
+
+\textbf{Search options.} The basic loop is a local search with a large neighborhood and stops at the first team no window improves. Four opt-in options make it a better global search, without changing the window solver: \emph{rotate} walks the random half of each window through one seeded permutation of all drugs, so every outsider gets a turn; \emph{swap impact} ranks outsiders by their best single swap with a team member, $\min_i (g_j - b_{ij} - h_i)$, instead of $g_j$; \emph{kicks} (iterated local search) restart from the best team with two members swapped for random outsiders when \texttt{patience} rounds bring nothing; and \emph{restarts} repeat the whole search from new random teams and keep the best. With all options off the loop is unchanged, which is checked by a test.
+
+\subsection{What is not parallelized}
+
+Data collection and identifier mapping; the degree-matched $z$-score sampling and separation table (breadth-first search on a 625-node graph); construction of $\lambda P$ and the QUBO, whose $O(n^2)$ copy shows up in end-to-end SA times at large $n$; the COBYLA angle loop on the CPU; and analysis and plotting. Every CPU solver uses one thread.

@@ -1,0 +1,80 @@
+% Results: cuda_sa -- \input by main.tex
+\subsection{SA on CUDA}
+\label{sec:cudasa-results}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{One chain: time of one solver call on the desktop ($k=5$).}
+\label{tab:latency}
+\begin{tabular}{rrrrr}
+\toprule
+$n$ & C (scalar) & AVX2 & CUDA v1 & CUDA v2 \\
+\midrule
+128 & 557 $\mu$s & 178 $\mu$s & 10.5 ms & 4.12 ms \\
+256 & 763 $\mu$s & 301 $\mu$s & 18.1 ms & 5.37 ms \\
+512 & 1.59 ms & 895 $\mu$s & 33.0 ms & 6.86 ms \\
+1{,}024 & 6.75 ms & 5.75 ms & 86.8 ms & 15.1 ms \\
+2{,}048 & 28.1 ms & 24.5 ms & 205 ms & 44.8 ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{One chain.} Both CPU backends are faster than both GPU kernels at every size (Table~\ref{tab:latency}; the same holds at $k=3$ and 8): a single thread (v1) or warp (v2) cannot hide memory latency, and every call pays for set-up and launch.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\caption{Best GPU throughput on the desktop ($k=5$). Each GPU kernel at its best number of chains $R$ (in parentheses), against the CPU at the same $R$ (estimated above 64 chains).}
+\label{tab:cudasa}
+\begin{tabular}{rrrll}
+\toprule
+$n$ & accepted & AVX2/C & v1/AVX2 ($R$) & v2/AVX2 ($R$) \\
+ & & at 64 & & \\
+\midrule
+128 & 17.7\% & 2.7$\times$ & 34.3$\times$ (16{,}384) & 60.1$\times$ (16{,}384) \\
+256 & 18.4\% & 3.2$\times$ & 18.7$\times$ (16{,}384) & 30.4$\times$ (16{,}384) \\
+512 & 18.5\% & 3.4$\times$ & 11.7$\times$ (16{,}384) & 29.9$\times$ (16{,}384) \\
+1{,}024 & 19.3\% & 3.1$\times$ & 8.2$\times$ (4{,}096) & 30.3$\times$ (16{,}384) \\
+2{,}048 & 19.6\% & 2.6$\times$ & 5.8$\times$ (4{,}096) & 39.2$\times$ (16{,}384) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{81_rtx5070ti_throughput.pdf}
+\caption{SA throughput against the number of chains on the desktop ($k=5$, whole solver call). CPU points are measured at 1 and 64 chains; the dashed lines are the estimate for many chains.}
+\label{fig:cudasa}
+\end{figure*}
+
+\textbf{Many chains.} Across all 15 problems, v2 at its best chain count makes 28--60$\times$ as many proposals per second as one AVX2 thread (92--165$\times$ the scalar C backend), and v1 5.8--34$\times$ (Table~\ref{tab:cudasa}, Fig.~\ref{fig:cudasa}). v1's lead over AVX2 shrinks as $n$ grows, while v2's stays at 28--41$\times$ from $n=256$ on. All four annealers make the same decisions, so these are throughput differences only. Against all 20 CPU threads the lead would be much smaller: with perfect scaling, which was not measured, 28--60$\times$ would become about 1.4--3$\times$.
+
+\textbf{Time to answer.} Table~\ref{tab:summary} counts both speed and how many seeds reach the reference. v2 is first on 9 of 15 problems and AVX2 on 6; v2 beats v1 on all 15, by 8.8--21$\times$; and v1 beats AVX2 only at $n=1024$ with $k=8$ and at $n=2048$ with $k=5$ and 8. Twenty seeds leave wide ranges: even when all 20 succeed, the 95\% range of $p_{\text{succ}}$ reaches down to 84\%, where three runs would be needed, so a TTA can be up to 3$\times$ higher than shown.
+
+\textbf{Memory.} The CPU backends hold about $4n^2$ bytes (16~MiB at $n=2048$) however many chains they run. At $n=2048$, $k=5$, both GPU kernels ask for 16~MiB of device memory at 1 chain and 80~MiB at 4{,}096; v2 also uses up to 48~KiB of shared memory per block. The GPU runs grew their process by 111--127~MiB.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Nsight Compute counters, one launch early in a run, on the benchmark instance of \texttt{scripts/profile\_cuda.sh} (not the 15 problems).}
+\label{tab:counters}
+\begin{tabular}{rlrrrr}
+\toprule
+$n$ & kernel & DRAM, \% & L2 hit & occupancy & warps/SM \\
+ & & of peak & \% & \% & (limit) \\
+\midrule
+256 & v1 & 0.3 & 99.8 & 3.8 & 1.8 (16) \\
+256 & v2 & 0.3 & 100.0 & 55.4 & 26.6 (28) \\
+2{,}048 & v1 & 58.5 & 84.4 & 3.8 & 1.8 (16) \\
+2{,}048 & v2 & 3.1 & 99.3 & 15.8 & 7.6 (8) \\
+8{,}192 & v1 & 57.2 & 37.4 & 3.7 & 1.8 (16) \\
+8{,}192 & v2 & 33.3 & 46.9 & 3.9 & 1.9 (2) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Profiling.} The counters (Table~\ref{tab:counters}) show how differently the two kernels use the GPU. In these launches v1 keeps few warps resident per SM, while at $n=256$ v2 comes close to its limit of 28. At $n=2048$ early in a run, v1 draws 58\% of the peak DRAM bandwidth against 3\% for v2. Late in a run at $n=2048$ and 8{,}192, v2 reaches 74--76\% of peak; at large $n$ such late launches mostly measure the per-launch copies. Nothing was profiled at $n=1024$ or 4{,}096.

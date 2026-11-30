@@ -1,0 +1,34 @@
+% Results: simt_exact -- \input by main.tex
+\subsection{Exact search: C++, AVX2 and CUDA}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{Exact search on the desktop: median whole call of 10 runs, and speedup over \texttt{exact\_cpu}. At $n=256$, $k=5$ only the GPU was timed.}
+\label{tab:exact}
+\begin{tabular}{rrrrrrr}
+\toprule
+$n$ & $k$ & C++ & AVX2 & CUDA & AVX2 & CUDA \\
+\midrule
+128 & 3 & 0.921 ms & 0.137 ms & 0.761 ms & 6.7$\times$ & 1.2$\times$ \\
+256 & 3 & 7.36 ms & 0.912 ms & 1.08 ms & 8.1$\times$ & 6.8$\times$ \\
+512 & 3 & 58.0 ms & 6.26 ms & 2.45 ms & 9.3$\times$ & 23.7$\times$ \\
+1{,}024 & 3 & 469 ms & 47.5 ms & 12.7 ms & 9.9$\times$ & 36.8$\times$ \\
+2{,}048 & 3 & 3.97 s & 378 ms & 92.6 ms & 10.5$\times$ & 42.9$\times$ \\
+128 & 5 & 1.37 s & 217 ms & 30.6 ms & 6.3$\times$ & 44.7$\times$ \\
+256 & 5 & --- & --- & 987 ms & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{80_rtx5070ti_exact.pdf}
+\caption{Exact search on the desktop at $k=3$: median whole call.}
+\label{fig:runtime}
+\end{figure}
+
+All three return the same team, energy bits and tie count. AVX2 on one thread is 6.3--10.5$\times$ faster than C++ (Table~\ref{tab:exact}, Fig.~\ref{fig:runtime}). On the smallest search it also beats the GPU, whose fixed cost per call dominates; from $n=512$ at $k=3$ the GPU leads, and at $n=128$, $k=5$ it is 7.1$\times$ faster than AVX2. Counting only the GPU's kernels and copies would give up to 45.9$\times$ over C++. The GPU's gain is limited by FP64 arithmetic, which GeForce cards run at 1/64 of their FP32 rate and which we keep for bit-exact agreement.
+
+The AVX2 gain is not all from vector instructions, because \texttt{exact\_avx2} also reuses the sums shared by neighbouring teams. In a one-off build (not kept in the repository) that replaced the kernel with scalar C++ using the same reuse, the restructuring alone gave 2.6--3.3$\times$ over \texttt{exact\_cpu}, and the vector kernel a further 2.5--3.5$\times$. Both CPU searches use one thread; no multi-core CPU backend exists.

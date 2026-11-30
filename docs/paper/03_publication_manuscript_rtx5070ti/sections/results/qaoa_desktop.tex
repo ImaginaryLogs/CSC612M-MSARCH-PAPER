@@ -1,0 +1,31 @@
+% Results: QAOA on the desktop -- \input by main.tex
+\subsection{QAOA on the desktop}
+\label{sec:qaoa-desktop}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{One circuit ($p=1$) on the desktop: runs of 10 that reach the optimum, the number that random sampling with 8{,}192 shots would be expected to reach (``luck''), and the median solve time.}
+\label{tab:qaoa-desktop}
+\begin{tabular}{rrrrrrrr}
+\toprule
+ & & \multicolumn{3}{c}{standard} & \multicolumn{3}{c}{XY from Dicke} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+$n$ & $k$ & runs & luck & time & runs & luck & time \\
+\midrule
+12 & 3 & 10 & 8.6 & 0.89 s & 10 & 10.0 & 1.74 s \\
+12 & 5 & 9 & 8.6 & 1.40 s & 10 & 10.0 & 1.85 s \\
+16 & 3 & 0 & 1.2 & 2.01 s & 10 & 10.0 & 3.00 s \\
+16 & 5 & 7 & 1.2 & 1.90 s & 9 & 8.5 & 3.08 s \\
+20 & 3 & 0 & 0.1 & 3.73 s & 10 & 10.0 & 5.22 s \\
+20 & 5 & 2 & 0.1 & 3.83 s & 10 & 4.1 & 8.06 s \\
+\midrule
+\multicolumn{2}{l}{total (of 60)} & 28 & 19.8 & & 59 & 52.6 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{One circuit.} The XY circuit found the optimum in 59 of 60 runs and the standard circuit in 28 (Table~\ref{tab:qaoa-desktop}). On problems this small, much of that is within reach of luck: ``luck'' draws random bit strings for the standard circuit and random valid teams for XY, assumes no circuit at all, and counts a run as a success if any of its 8{,}192 samples is the single optimum. The clearest XY gain is at $n=20$, $k=5$, with 10 of 10 runs against a 41\% chance per run. At $k=3$ with $n=16$ and 20, only 0--0.7\% of the standard circuit's shots were valid, and it never succeeded. All of these problems are solved exactly by \texttt{exact\_avx2} in 0.5--39~$\mu$s, measured separately.
+
+\textbf{Windows.} Window mode (10 qubits, 12 for $k\ge7$; greedy start; a window's answer is kept only if it is better; stop after three rounds without one) ran 5 seeds on each of the 15 large problems. It reached the reference in 5 of 75 runs, all at $n=128$, $k=5$, where the greedy start already equals the reference. The circuits improved on the greedy start on 5 of the 15 problems, all with $n\le512$, and never enough to reach the reference. A replay of all 75 runs, which reproduced their final energies and round counts, checked every window by brute force: the circuit found the window's best team in all 245 windows, but a run saw only 14--24 drugs, and in 70 of the 75 runs some drug of the reference team never entered any window. In these runs the limit is the window rule, not the circuit. A window solve took 1.9--4.3~s; the largest single-circuit state vector was 8~MiB (20 qubits).

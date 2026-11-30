@@ -1,0 +1,53 @@
+% Variant of docs/paper/02_publication_manuscript that reports the RTX 5070 Ti desktop results.
+% It builds with a small TeX installation:  latexmk -pdf main.tex
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\input{preamble/packages}
+\input{preamble/macros}
+
+\begin{document}
+
+\title{Alzheimer's Disease Drug Combination Search:\\
+Benchmarking AVX2, CUDA, and Simulated Quantum Computing Approaches\\
+{\Large Variant with RTX 5070 Ti Desktop Results}}
+
+\author{\IEEEauthorblockN{1\textsuperscript{st} Roan Cedric Campo}
+\IEEEauthorblockA{\textit{College of Computer Studies} \\
+\textit{De La Salle University-Manila}\\
+Manila, Philippines \\
+roan\_campo@dlsu.edu.ph}
+\and
+\IEEEauthorblockN{2\textsuperscript{nd} Adrian Denzel Macayan}
+\IEEEauthorblockA{\textit{College of Computer Studies} \\
+\textit{De La Salle University-Manila}\\
+Manila, Philippines \\
+adrian\_macayan@dlsu.edu.ph}
+\and
+\IEEEauthorblockN{3\textsuperscript{rd} Luis Andrew Madridijo}
+\IEEEauthorblockA{\textit{College of Computer Studies} \\
+\textit{De La Salle University-Manila}\\
+Manila, Philippines \\
+luis\_madridijo@dlsu.edu.ph}}
+
+\maketitle
+
+
+\input{sections/abstract}
+
+\input{sections/introduction}
+\input{sections/rrl}
+\input{sections/formulation}
+\input{sections/architecture}
+\input{sections/parallel_algorithms}
+\input{sections/setup}
+\input{sections/results}
+\input{sections/discussion}
+\input{sections/limitations}
+\input{sections/conclusion}
+\input{sections/backmatter}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

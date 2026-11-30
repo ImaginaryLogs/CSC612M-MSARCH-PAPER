@@ -1,0 +1,28 @@
+% System Architecture -- \input by main.tex
+\section{System Architecture}
+\label{sec:arch}
+% Source: docs/overview.md, docs/architecture.md.
+
+The pipeline has five stages (Fig.~\ref{fig:pipeline}): \emph{collect} (live, cited public APIs with every raw response cached under a SHA-256 manifest), \emph{consolidate} (one solver-ready instance: $n$, $w$, $P$, $k$, $\lambda$), \emph{solve} (dispatch to the requested backends), \emph{grade}, and \emph{compare}. Python orchestrates; each solver is a native extension (pybind11, or a separate worker process for CUDA-Q) behind one typed boundary: a \texttt{ModuleConfig} goes in and a \texttt{RunResultsMessage} comes out. Downstream code never needs to know which backend produced a result.
+
+The key design rule is that \textbf{no solver grades its own answer}. A shared judge recomputes $f(\Sel)$ in double precision for every result, rejects any result whose size is not $k$ or whose reported and recomputed energies disagree, and, when requested, compares it with the exact optimum and tie count.
+
+\begin{figure}[t]
+\centering
+\scriptsize
+\setlength{\unitlength}{1mm}
+\begin{picture}(86,31)
+\put(0,18){\framebox(21,13){\shortstack{collect\\DGIdb, NCBI,\\STRING, SHA-256}}}
+\put(21,24.5){\vector(1,0){3}}
+\put(24,18){\framebox(17,13){\shortstack{consolidate\\$w$, $P$, $k$, $\lambda$}}}
+\put(41,24.5){\vector(1,0){3}}
+\put(44,18){\framebox(42,13){\shortstack{solve (one interface)\\exact\_cpu, exact\_avx2, exact\_cuda\\scalar, avx2, cuda, cuda\_v2\\qaoa (+ decomposition)}}}
+\put(65,18){\vector(0,-1){6}}
+\put(66,14){\tiny RunResultsMessage}
+\put(44,1){\framebox(42,11){\shortstack{grade: judge $f(\mathcal{S})$ in FP64,\\exact or best-known reference}}}
+\put(44,6.5){\vector(-1,0){3}}
+\put(24,1){\framebox(17,11){\shortstack{compare:\\time, TTA}}}
+\end{picture}
+\caption{Pipeline. Every backend receives the same instance through \texttt{ModuleConfig} and returns a \texttt{RunResultsMessage}; no solver grades its own answer.}
+\label{fig:pipeline}
+\end{figure}
