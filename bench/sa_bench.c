@@ -17,20 +17,30 @@
  * an -O3 -march=native copy of sa_scalar.c (GCC/Clang only), it is timed as a third
  * column, "auto-vec", so the hand-written SIMD can be compared with the compiler's.
  *
- * Windows only. The thread is pinned to one of the fastest cores (on hybrid CPUs such
- * as Alder/Raptor/Arrow Lake the P-cores) and raised in priority, so the numbers do
- * not depend on where the scheduler happens to put it. --no-pin turns that off.
+ * On Windows the thread is pinned to one of the fastest cores (on hybrid CPUs such as
+ * Alder/Raptor/Arrow Lake the P-cores) and raised in priority, so the numbers do not
+ * depend on where the scheduler happens to put it. On Linux it is pinned to logical CPU 0,
+ * so it does not move between CPUs; under WSL that is a virtual CPU, and Windows still
+ * decides which core runs it. --no-pin turns pinning off.
  */
+#ifndef _WIN32
+#define _GNU_SOURCE /* sched_setaffinity, clock_gettime */
+#endif
+
 #include "sa_avx2.h"
 
-#include <malloc.h> /* _aligned_malloc, _aligned_free */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <sched.h>
+#include <time.h>
+#endif
 
 #ifdef SA_BENCH_AUTOVEC
 /* sa_scalar.c compiled a second time with -O3 -march=native and its public names
@@ -43,6 +53,7 @@ SaStatus sa_scalar_autovec_solve(const SaProblem *problem, const SaSettings *set
 
 static double now_seconds(void)
 {
+#ifdef _WIN32
     static LARGE_INTEGER frequency;
     LARGE_INTEGER t;
     if (frequency.QuadPart == 0) {
@@ -50,8 +61,24 @@ static double now_seconds(void)
     }
     QueryPerformanceCounter(&t);
     return (double)t.QuadPart / (double)frequency.QuadPart;
+#else
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec;
+#endif
 }
 
+#ifndef _WIN32
+static void pin_to_fast_core(void)
+{
+    cpu_set_t one;
+    CPU_ZERO(&one);
+    CPU_SET(0, &one);
+    if (sched_setaffinity(0, sizeof one, &one) == 0) {
+        printf("pinned to logical CPU 0\n");
+    }
+}
+#else
 /* Pins this thread to the first logical processor of the core with the highest
    EfficiencyClass (a P-core on a hybrid CPU; any core otherwise). */
 static void pin_to_fast_core(void)
@@ -98,6 +125,7 @@ static void pin_to_fast_core(void)
                index, best_class, fast_cores, cores);
     }
 }
+#endif
 
 /* ---- instances ----------------------------------------------------------- */
 
@@ -123,14 +151,23 @@ static void random_instance(int n, float *w, float *P)
     }
 }
 
-/* 32-byte aligned memory, as the kernels need. */
+/* 32-byte aligned memory, as the kernels need, without platform calls: over-allocate and
+   keep the raw pointer just before the aligned block. */
 static void *alloc32(size_t bytes)
 {
-    return _aligned_malloc(bytes > 0 ? bytes : 32, 32);
+    unsigned char *raw = malloc(bytes + 32 + sizeof(void *));
+    if (raw == NULL) {
+        return NULL;
+    }
+    uintptr_t aligned = ((uintptr_t)(raw + sizeof(void *)) + 31u) & ~(uintptr_t)31u;
+    ((void **)aligned)[-1] = raw;
+    return (void *)aligned;
 }
 static void free32(void *p)
 {
-    _aligned_free(p);
+    if (p != NULL) {
+        free(((void **)p)[-1]);
+    }
 }
 
 /* ---- part 1: kernels ----------------------------------------------------- */

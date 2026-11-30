@@ -1,0 +1,593 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "METFORMIN",
+          "interactions": [
+            {
+              "gene": {
+                "name": "INS"
+              }
+            },
+            {
+              "gene": {
+                "name": "FLT3"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC29A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "HRAS"
+              }
+            },
+            {
+              "gene": {
+                "name": "KCNJ11"
+              }
+            },
+            {
+              "gene": {
+                "name": "TCF7L2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CPA6"
+              }
+            },
+            {
+              "gene": {
+                "name": "CBARP"
+              }
+            },
+            {
+              "gene": {
+                "name": "GCK"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC19A3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRPF31"
+              }
+            },
+            {
+              "gene": {
+                "name": "NR1I2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC22A3"
+              }
+            },
+            {
+              "gene": {
+                "name": "ACACB"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKAB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ITLN2"
+              }
+            },
+            {
+              "gene": {
+                "name": "STK11"
+              }
+            },
+            {
+              "gene": {
+                "name": "ADIPOR2"
+              }
+            },
+            {
+              "gene": {
+                "name": "NRAS"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC47A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPARG"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTEN"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKAA1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKAA2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKAG2"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCC8"
+              }
+            },
+            {
+              "gene": {
+                "name": "KRAS"
+              }
+            },
+            {
+              "gene": {
+                "name": "CAPN10"
+              }
+            },
+            {
+              "gene": {
+                "name": "CSMD1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GCG"
+              }
+            },
+            {
+              "gene": {
+                "name": "MEF2D"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPARGC1B"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC2A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PKLR"
+              }
+            },
+            {
+              "gene": {
+                "name": "FKBP1A"
+              }
+            },
+            {
+              "gene": {
+                "name": "IL1B"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3CA"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAP2K1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ARFGEF3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKAG1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKAB2"
+              }
+            },
+            {
+              "gene": {
+                "name": "IGF1R"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPARA"
+              }
+            },
+            {
+              "gene": {
+                "name": "TSC1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NBEA"
+              }
+            },
+            {
+              "gene": {
+                "name": "FMO5"
+              }
+            },
+            {
+              "gene": {
+                "name": "BDNF"
+              }
+            },
+            {
+              "gene": {
+                "name": "HNF1B"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC47A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "IDH1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MEF2A"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKAG3"
+              }
+            },
+            {
+              "gene": {
+                "name": "EGFR"
+              }
+            },
+            {
+              "gene": {
+                "name": "MTOR"
+              }
+            },
+            {
+              "gene": {
+                "name": "SRR"
+              }
+            }
+          ]
+        },
+        {
+          "name": "METFORMIN HYDROCHLORIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "PRKAA2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKAA1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKAB1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "METFORMIN GLYCINATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "INSR"
+              }
+            }
+          ]
+        },
+        {
+          "name": "METFORMIN HYDROCHLORIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "NDUFC1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MTOR"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFAF3"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFA13"
+              }
+            },
+            {
+              "gene": {
+                "name": "AR"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFB2"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFV2"
+              }
+            },
+            {
+              "gene": {
+                "name": "COXFA4"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFS7"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFS5"
+              }
+            },
+            {
+              "gene": {
+                "name": "MT-ND1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFS8"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFS2"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFB8"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFA5"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFA9"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFS3"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFA11"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFB3"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFS1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFA6"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFA8"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFB6"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFA1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFB9"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFS4"
+              }
+            },
+            {
+              "gene": {
+                "name": "MT-ND4L"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFAF4"
+              }
+            },
+            {
+              "gene": {
+                "name": "MT-ND2"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFB5"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFV1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFB10"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFAF1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFB4"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFB11"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFA3"
+              }
+            },
+            {
+              "gene": {
+                "name": "COXFA4L2"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFAB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFAF2"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFB7"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFA10"
+              }
+            },
+            {
+              "gene": {
+                "name": "GPD2"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFA2"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFA12"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFS6"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFC2"
+              }
+            },
+            {
+              "gene": {
+                "name": "MT-ND4"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFV3"
+              }
+            },
+            {
+              "gene": {
+                "name": "MT-ND5"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDUFA7"
+              }
+            },
+            {
+              "gene": {
+                "name": "MT-ND3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKAA2"
+              }
+            },
+            {
+              "gene": {
+                "name": "MT-ND6"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

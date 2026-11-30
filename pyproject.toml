@@ -26,14 +26,14 @@ viz = [
 ]
 
 [tool.uv]
-# `uv sync` / `uv run` install these by default (scripts/build_native.sh syncs --group dev).
+# `uv sync` / `uv run` install these by default. ./run.sh (Linux, WSL) and run.bat
+# (Windows) don't use them: they make their own environments. In a checkout that Windows
+# also uses, don't run uv sync / uv run from WSL: they would rebuild its .venv.
 default-groups = ["dev", "viz"]
 
-# No [build-system] yet: the Python side (python/) is run directly with
-# `uv run python/main.py`, not installed as a package. The native side
-# (include/module.hpp + src/module_1.cpp, a pybind11 extension) is built by
-# scripts/build_native.sh, which compiles it with CMake and copies the .so
-# next to python/main.py so `import module_1` just works. Folding that into
-# `uv sync` (via scikit-build-core) is a possible later improvement, not
-# done yet -- run scripts/build_native.sh once after cloning, and again
-# after editing any src/*.cpp.
+# No [build-system] yet: the Python side (python/) is run directly, not installed as a
+# package. The native side (include/, src/, pybind11 extensions) is built by ./run.sh
+# on Linux and WSL (scripts/build_native.sh) and by run.bat on Windows, which compile
+# it with CMake and copy the modules into python/ so `import module_1` just works.
+# Run it again after editing any source. Folding the build into pip or uv (via
+# scikit-build-core) is a possible later improvement.

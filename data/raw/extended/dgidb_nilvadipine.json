@@ -1,0 +1,43 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "NILVADIPINE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "AR"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1F"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1G"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1S"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1C"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1D"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

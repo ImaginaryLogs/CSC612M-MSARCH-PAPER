@@ -1,0 +1,87 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "MINOCYCLINE HYDROCHLORIDE",
+          "interactions": []
+        },
+        {
+          "name": "MINOCYCLINE HYDROCHLORIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "APEX1"
+              }
+            },
+            {
+              "gene": {
+                "name": "AR"
+              }
+            },
+            {
+              "gene": {
+                "name": "RPSA"
+              }
+            },
+            {
+              "gene": {
+                "name": "MRPL36"
+              }
+            }
+          ]
+        },
+        {
+          "name": "MINOCYCLINE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CYP2D6"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "RABL6"
+              }
+            },
+            {
+              "gene": {
+                "name": "F2RL1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PARP1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C9"
+              }
+            },
+            {
+              "gene": {
+                "name": "HLA-B"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP1A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C19"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

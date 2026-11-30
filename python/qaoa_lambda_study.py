@@ -2,8 +2,8 @@
 @brief The effect of the overlap weight lambda on the team QAOA picks, next to the exact
        answer at the same lambda, on the real instances.
 
-    uv run python/qaoa_lambda_study.py            # run what is missing, then report
-    uv run python/qaoa_lambda_study.py --report   # report only, from the saved runs
+    ./run.sh --py python/qaoa_lambda_study.py            # run what is missing, then report
+    ./run.sh --py python/qaoa_lambda_study.py --report   # report only, from the saved runs
 
 For each dataset, k and lambda it runs exact search (the reference), one full QAOA circuit
 (3 seeds) and decomposed QAOA from a random team (window m = 10, 3 seeds). Runs go to
@@ -27,6 +27,7 @@ import pandas as pd
 
 import viz_data as vd
 from module_interface import ModuleConfig, recycle_isolated_workers, run_module
+from stats_util import fmt_rate  # noqa: E402
 
 RUNS_PATH = vd.REPO_ROOT / "data" / "qaoa_lambda_runs.jsonl"
 REPORT_PATH = vd.REPO_ROOT / "data" / "qaoa_lambda_report.md"
@@ -142,8 +143,9 @@ def report(df: pd.DataFrame, path: Path, runs_path: Path) -> str:
                        f"{{{', '.join(f'{x:g}' for x in LAMBDAS)}}}: " + "; ".join(teams) + ".")
     full = df[df["method"] == "qaoa_full"]
     dec = df[df["method"] == "qaoa_decomp"]
-    by_lam = (df[df["method"] != "exact"].groupby(["method", "lam"])["optimal"].mean().unstack(0)
-                .rename(columns=lambda m: f"{m}: optimal"))
+    by_lam = (df[df["method"] != "exact"].groupby(["method", "lam"])["optimal"]
+                .agg(lambda o: fmt_rate(int(o.sum()), len(o))).unstack(0)
+                .rename(columns=lambda m: f"{m}: optimal [95% CI]"))
     try:
         rel = runs_path.resolve().relative_to(vd.REPO_ROOT)
     except ValueError:
@@ -159,8 +161,8 @@ def report(df: pd.DataFrame, path: Path, runs_path: Path) -> str:
         "",
         "## Headline",
         "",
-        f"- Full circuit: optimal in {full['optimal'].mean():.0%} of {len(full)} runs. "
-        f"Decomposed: {dec['optimal'].mean():.0%} of {len(dec)}.",
+        f"- Full circuit: optimal in {fmt_rate(int(full['optimal'].sum()), len(full))} runs. "
+        f"Decomposed: {fmt_rate(int(dec['optimal'].sum()), len(dec))}. Intervals: 95% Wilson.",
         "- Optimal share by λ (rows) and method (columns):",
         "",
         _md(by_lam.reset_index().rename(columns={"lam": "λ"})),

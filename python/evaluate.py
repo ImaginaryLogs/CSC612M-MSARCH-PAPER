@@ -6,7 +6,7 @@ answer, peak memory, GPU hardware counters, and one report.
     python python/evaluate.py [--mode quick|full] [--out DIR] [--ctest PATH]
                               [--skip-tests] [--nsight] [--ncu-dir DIR]
 
-run.bat option P builds first and then runs this. Results go to
+./run.sh option P (Linux, WSL) and run.bat option P (Windows) build first and then run this. Results go to
 data/evaluation/<mode>-<date>/ (report.md and the CSV files behind it). It exits with 1 if
 any stage failed; a skipped stage (no GPU, no cached data, no counters) is not a failure.
 @see docs/modules/evaluation.md
@@ -38,6 +38,8 @@ from validation import judge
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RESULTS_DIR = REPO_ROOT / "data" / "evaluation"
+## The launcher that builds the project here, named in messages.
+RUNNER = "run.bat" if sys.platform == "win32" else "./run.sh"
 
 SA_PLATFORMS = ["scalar", "avx2", "cuda", "cuda_v2"]
 CPU_PLATFORMS = ["scalar", "avx2"]
@@ -211,11 +213,34 @@ def rate(value: float) -> str:
     return f"{value:,.0f}" if value >= 100 else f"{value:.3g}"
 
 
+# ---- Nsight Compute ----------------------------------------------------------------------
+
+if sys.platform == "win32":
+    NSIGHT_SCRIPT = "scripts/profile_cuda.ps1 -Tool ncu"
+    NSIGHT_HOWTO = ("In an Administrator PowerShell run: powershell -ExecutionPolicy Bypass -File "
+                    "scripts\\profile_cuda.ps1 -Tool ncu  (or start this pipeline from an "
+                    "Administrator window with --nsight)")
+else:
+    NSIGHT_SCRIPT = "scripts/profile_cuda.sh ncu"
+    NSIGHT_HOWTO = "Run: scripts/profile_cuda.sh ncu  (its header says how to allow the GPU counters)"
+
+
+def nsight_command(out: Path, build_dir: Path) -> list[str]:
+    """!@brief The command that collects the Nsight Compute reports into `out`."""
+    if sys.platform == "win32":
+        return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                str(REPO_ROOT / "scripts" / "profile_cuda.ps1"), "-Tool", "ncu", "-Out", str(out),
+                "-Bench", str(build_dir / "Release" / "sa_cuda_bench.exe")]
+    return ["bash", str(REPO_ROOT / "scripts" / "profile_cuda.sh"), "ncu", "--out", str(out),
+            "--bench", str(build_dir / "Release" / "sa_cuda_bench")]
+
+
 # ---- the pipeline ----------------------------------------------------------------------------
 
 class Evaluation:
     def __init__(self, mode: str, out: Path, ctest: str | None, skip_tests: bool,
-                 nsight: bool, ncu_dir: Path, settings: dict | None = None):
+                 nsight: bool, ncu_dir: Path, settings: dict | None = None,
+                 build_dir: Path = nsight_report.BUILD_DIR):
         self.mode = mode
         self.settings = settings or MODES[mode]
         self.out = out
@@ -223,6 +248,7 @@ class Evaluation:
         self.skip_tests = skip_tests
         self.nsight = nsight
         self.ncu_dir = ncu_dir
+        self.build_dir = build_dir
         self.stages: list[dict] = []
         self.platforms: dict[str, str] = {}
         self.machine: dict = {}
@@ -295,7 +321,7 @@ class Evaluation:
         busy = float(gpu.get("utilization.gpu", "0 %").split()[0]) if gpu else 0.0
         log("Timings are only meaningful with other programs closed.")
         if self.platforms.get("exact_cpu") or self.platforms.get("scalar"):
-            raise RuntimeError("the C modules are not built: run run.bat option 5 first")
+            raise RuntimeError(f"the C modules are not built: run {RUNNER} option 5 first")
         return f"GPU already {busy:.0f}% busy: close other programs for timing" if busy > 20 else ""
 
     def stage_tests(self) -> str:
@@ -303,8 +329,8 @@ class Evaluation:
             raise Skip("--skip-tests")
         notes, failed = [], []
         ctest = self.ctest or shutil.which("ctest")
-        if ctest and (REPO_ROOT / "build" / "CTestTestfile.cmake").exists():
-            r = subprocess.run([ctest, "--test-dir", str(REPO_ROOT / "build"), "-C", "Release",
+        if ctest and (self.build_dir / "CTestTestfile.cmake").exists():
+            r = subprocess.run([ctest, "--test-dir", str(self.build_dir), "-C", "Release",
                                 "--output-on-failure"], capture_output=True, text=True)
             summary = next((line.strip() for line in r.stdout.splitlines() if "tests passed" in line), "")
             log(r.stdout.strip()[-1500:] if r.returncode else f"C/CUDA tests (ctest): {summary}")
@@ -332,12 +358,12 @@ class Evaluation:
         """The project's own pipeline on the real AD data: collect, build, solve, judge."""
         needed = ["ad_module.json", "interactome_string.tsv", "gene_ids_cache.json"]
         if not all((dc.RAW_DIR / name).exists() for name in needed):
-            raise Skip("the real data is not downloaded yet (run.bat option 2 fetches it)")
+            raise Skip(f"the real data is not downloaded yet ({RUNNER} option 2 fetches it)")
         import gene_ids
         import requests
 
         def offline(*args, **kwargs):
-            raise Skip("the cached data is incomplete (run.bat option 2 fetches it); "
+            raise Skip(f"the cached data is incomplete ({RUNNER} option 2 fetches it); "
                        "the evaluation never downloads")
 
         # Read only: no downloads, and the collectors don't rewrite the tracked source
@@ -601,17 +627,13 @@ class Evaluation:
 
     def stage_hardware(self) -> str:
         if self.nsight:
-            script = REPO_ROOT / "scripts" / "profile_cuda.ps1"
-            log("Running Nsight Compute (needs an Administrator PowerShell) ...")
-            r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                                str(script), "-Tool", "ncu", "-Out", str(self.ncu_dir)])
+            log("Running Nsight Compute (needs access to the GPU performance counters) ...")
+            r = subprocess.run(nsight_command(self.ncu_dir, self.build_dir))
             if r.returncode:
                 log("Nsight Compute did not run; using the reports already there, if any.")
         table = nsight_report.load(self.ncu_dir)
         if table.empty:
-            raise Skip("no Nsight Compute reports. In an Administrator PowerShell run: powershell "
-                       "-ExecutionPolicy Bypass -File scripts\\profile_cuda.ps1 -Tool ncu  (or start "
-                       "this pipeline from an Administrator window with --nsight)")
+            raise Skip("no Nsight Compute reports. " + NSIGHT_HOWTO)
         self.results["hardware"] = table.to_dict("records")
         table.to_csv(self.out / "hardware_counters.csv", index=False)
         log(f"  {len(table)} reports, measured {table['measured'].min()} to {table['measured'].max()}")
@@ -900,7 +922,7 @@ class Evaluation:
                 for r in hardware]
         measured = sorted({r["measured"] for r in hardware})
         return ["## GPU hardware counters (Nsight Compute)", "",
-                f"Measured {measured[0]} to {measured[-1]} by `scripts/profile_cuda.ps1 -Tool ncu` on the "
+                f"Measured {measured[0]} to {measured[-1]} by `{NSIGHT_SCRIPT}` on the "
                 "sa_cuda_bench instance: one launch early and one late in a run, with Nsight's clocks and "
                 "flushed caches. Late CUDA v2 launches at large n mostly measure the per-launch copies "
                 "(see docs/modules/sa-cuda.md).", "",
@@ -945,17 +967,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=None, help="results folder (default: data/evaluation/<mode>-<date>)")
     parser.add_argument("--ctest", default=None, help="path to ctest (default: the one on PATH)")
     parser.add_argument("--skip-tests", action="store_true")
+    parser.add_argument("--build-dir", type=Path, default=nsight_report.BUILD_DIR,
+                        help="the CMake build folder (default: build on Windows, build-linux elsewhere)")
     parser.add_argument("--nsight", action="store_true",
-                        help="also run Nsight Compute (needs an Administrator window)")
-    parser.add_argument("--ncu-dir", type=Path, default=nsight_report.NCU_DIR,
-                        help="Nsight Compute reports (default: build/profiles/ncu)")
+                        help="also run Nsight Compute (needs access to the GPU counters)")
+    parser.add_argument("--ncu-dir", type=Path, default=None,
+                        help="Nsight Compute reports (default: <build dir>/profiles/ncu)")
     args = parser.parse_args(argv)
     out = args.out or RESULTS_DIR / f"{args.mode}-{datetime.datetime.now():%Y%m%d-%H%M%S}"
     with contextlib.suppress(AttributeError):
         sys.stdout.reconfigure(errors="replace")
     log(f"Evaluation pipeline ({args.mode}). Results: {out}")
+    ncu_dir = args.ncu_dir or args.build_dir / "profiles" / "ncu"
     return Evaluation(args.mode, out.resolve(), args.ctest, args.skip_tests, args.nsight,
-                      args.ncu_dir.resolve()).run()
+                      ncu_dir.resolve(), build_dir=args.build_dir.resolve()).run()
 
 
 if __name__ == "__main__":

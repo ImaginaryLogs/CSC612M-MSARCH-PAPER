@@ -1,0 +1,168 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "AMLODIPINE BESYLATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CACNA1S"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1C"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCG2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA2D1"
+              }
+            },
+            {
+              "gene": {
+                "name": "RYR3"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1D"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1F"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1B"
+              }
+            },
+            {
+              "gene": {
+                "name": "NPPA"
+              }
+            },
+            {
+              "gene": {
+                "name": "P2RX4"
+              }
+            },
+            {
+              "gene": {
+                "name": "NOS1AP"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNG1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNB2"
+              }
+            },
+            {
+              "gene": {
+                "name": "AGT"
+              }
+            }
+          ]
+        },
+        {
+          "name": "AMLODIPINE BESYLATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CACNA1F"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1S"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1C"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1D"
+              }
+            },
+            {
+              "gene": {
+                "name": "AR"
+              }
+            }
+          ]
+        },
+        {
+          "name": "AMLODIPINE BENZOATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CACNA1F"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1S"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1D"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1C"
+              }
+            }
+          ]
+        },
+        {
+          "name": "AMLODIPINE MALEATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CACNA1S"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1D"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1F"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1C"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

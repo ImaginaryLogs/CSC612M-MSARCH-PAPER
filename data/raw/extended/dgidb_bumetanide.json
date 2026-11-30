@@ -1,0 +1,98 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "BUMETANIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "GPR35"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC12A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "NFE2L2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SCNN1G"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC17A3"
+              }
+            },
+            {
+              "gene": {
+                "name": "ACE"
+              }
+            },
+            {
+              "gene": {
+                "name": "NPPA-AS1"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC12A5"
+              }
+            },
+            {
+              "gene": {
+                "name": "KDM4E"
+              }
+            },
+            {
+              "gene": {
+                "name": "HSD17B10"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC12A3"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC12A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAPK1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CFTR"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC12A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "ADD1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GNB3"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

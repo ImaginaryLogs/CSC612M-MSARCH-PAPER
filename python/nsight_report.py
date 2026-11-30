@@ -1,5 +1,6 @@
 """!
-@brief Reads the Nsight Compute reports of scripts/profile_cuda.ps1 -Tool ncu: the GPU
+@brief Reads the Nsight Compute reports of scripts/profile_cuda.sh ncu (Windows:
+scripts/profile_cuda.ps1 -Tool ncu): the GPU
 memory bandwidth and occupancy the proposal asks for (evaluation.tex, "Hardware use").
 @see docs/modules/evaluation.md
 """
@@ -8,13 +9,17 @@ from __future__ import annotations
 import csv
 import datetime
 import re
+import sys
 from pathlib import Path
 
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-## Where scripts/profile_cuda.ps1 -Tool ncu writes by default.
-NCU_DIR = REPO_ROOT / "build" / "profiles" / "ncu"
+## The CMake build folder: run.bat builds in build/ on Windows, run.sh in build-linux/, so
+#  one checkout can hold both.
+BUILD_DIR = REPO_ROOT / ("build" if sys.platform == "win32" else "build-linux")
+## Where the profiling scripts write their Nsight Compute reports by default.
+NCU_DIR = BUILD_DIR / "profiles" / "ncu"
 
 _NAME = re.compile(r"^(v1|v2|lane0)_n(\d+)_(early|late)$")
 _PLATFORM = {"v1": "cuda", "v2": "cuda_v2", "lane0": "cuda_v2 (lane 0)"}

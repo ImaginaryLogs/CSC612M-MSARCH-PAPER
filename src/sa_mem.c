@@ -5,6 +5,7 @@
  */
 #include "sa_mem.h"
 
+#include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -96,4 +97,14 @@ void sa_mem_free(void *pointer)
 void sa_mem_aligned_free(void *pointer)
 {
     sa_mem_free(pointer);
+}
+
+int sa_mem_posix_memalign(void **memptr, size_t alignment, size_t size)
+{
+    void *pointer = sa_mem_aligned_malloc(size, alignment);
+    if (pointer == NULL) {
+        return ENOMEM;
+    }
+    *memptr = pointer;
+    return 0;
 }

@@ -95,7 +95,7 @@ SaStatus solve_v2_core(const SaProblem* problem, const SaSettings* settings, SaR
  * @brief "cuda" (one thread per chain) or "cuda_v2" (one warp per chain). t_kernel, t_h2d
  *        and t_d2h are the GPU times (CUDA events). The whole call, which also builds
  *        lambda*P on the host and allocates GPU memory, is extra["t_solve_wall"].
- *        "cuda_v2" also reports chains_per_block and shared_bytes_per_block.
+ *        "cuda_v2" also reports chains_per_block, shared_bytes_per_block and g_in_shared.
  */
 py::dict solve_sa(const py::object& instance, const py::object& config, const std::string& platform) {
     const bool v2 = platform == "cuda_v2";
@@ -112,6 +112,7 @@ py::dict solve_sa(const py::object& instance, const py::object& config, const st
     if (v2) {
         extra["chains_per_block"] = last_stats.chains_per_block;
         extra["shared_bytes_per_block"] = last_stats.shared_bytes_per_block;
+        extra["g_in_shared"] = last_stats.g_in_shared;
     }
     out["t_kernel"] = last_stats.t_kernel;
     out["t_h2d"] = last_stats.t_h2d;
@@ -138,8 +139,8 @@ PYBIND11_MODULE(module_4_cuda, m) {
           "Solve one Instance under one ModuleConfig; returns a dict matching "
           "RunResultsMessage's solver-facing fields. The annealers need config.T0 and config.T1.");
     m.def("v2_max_n", &sa_cuda_v2_max_n,
-          "The largest n \"cuda_v2\" can run on this GPU (a chain's state must fit in shared "
-          "memory), or 0 without a CUDA device.");
+          "The largest n \"cuda_v2\" can run on this GPU (a chain's team must fit in shared "
+          "memory; its g stays in global memory when it does not), or 0 without a CUDA device.");
     m.def("device_name", &sa_cuda_device_name,
           "Name of the CUDA device the backends run on, or \"\" if there is none.");
 }

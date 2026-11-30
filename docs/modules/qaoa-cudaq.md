@@ -24,14 +24,24 @@ data_collectors.Instance ─▶ module_3_qaoa.solve()                 (pybind11 
 
 | Stage | Pattern | Now | Slot for |
 |---|---|---|---|
-| `ConstraintEncoding` | Strategy | `PenaltyEncoding`: `A = mult · max(w_max, λ·R_max)` | XY-mixer encoding (no penalty) |
-| `Ansatz` | Strategy | `StandardQaoa`: \|+⟩ⁿ, then p × [RZ(2γh), CX·RZ(2γJ)·CX, RX(2β)] | `XYMixerQaoa` from a Dicke state |
+| `ConstraintEncoding` | Strategy | `PenaltyEncoding`: `A = mult · max(w_max, λ·R_max)`; `UnpenalizedEncoding`: the QUBO is f itself (used with `xy`) | — |
+| `Ansatz` | Strategy | `StandardQaoa`: \|+⟩ⁿ, then p × [RZ(2γh), CX·RZ(2γJ)·CX, RX(2β)]; `XYMixerQaoa` (`qaoa_ansatz="xy"`): Dicke state \|Dⁿₖ⟩, then p × [same cost layer, ring XY mixer] | complete-graph XY mixer |
 | `AngleOptimizer` | Strategy | `InterpCobyla`: p=1 20×20 grid → COBYLA; p>1 INTERP + 2 random starts, ≤ 300 evals each | other optimizers |
 | `Decoder` | — | best *valid* sample (exactly `target_ones` ones), never repaired; ties, valid share | — |
 | `QaoaSolver` | Facade + Template Method | fixed order of the stages above; built by `make_solver(QaoaConfig)` (Factory) | — |
 | `Decomposer` / `Merger` | Strategy, wrapped by `DecomposedSolver` | `IdentityDecomposer` (one full circuit) or `TeamWindowDecomposer` (Sub-QUBO, `qaoa_window`); `GreedyMerger` | other window choices |
 
 The data types are plain structs: `CombinationProblem`, `Qubo`, `IsingModel`, `QaoaParams`, `QaoaConfig`, `SampleStats`, `Decoded`, `SolveReport`, `SubProblem`, `GlobalState`.
+
+## XY mixer from a Dicke state (`qaoa_ansatz="xy"`)
+
+The standard circuit samples all 2ⁿ patterns. Only C(n,k)/2ⁿ of them are valid (0.85% at n = 16, k = 3; 0.06% at n = 21), so most shots are discarded. `XYMixerQaoa` never leaves the valid ones:
+
+- **Start:** the Dicke state |Dⁿₖ⟩, the equal superposition of every k-drug team. It is prepared deterministically with Bärtschi & Eidenbenz's (2019) split-and-cyclic-shift circuit, O(k·n) CX and singly or doubly controlled RY gates. The gate list is built on the host in `dicke_ops()` and replayed by the kernel.
+- **Cost layer:** as in the standard circuit, but on the **unpenalized** QUBO (`UnpenalizedEncoding`, `penalty_A = 0`). The couplings are only the nonzero λP_ij, not all n(n−1)/2 pairs. The penalty would be a constant on the weight-k subspace anyway.
+- **Mixer:** XY(β) = RXX(β)·RYY(β) = exp(−iβ(XX+YY)/2) on the ring (0,1), (1,2), …, (n−1,0). Each gate swaps a 1 and a 0, so the number of chosen drugs never changes. The optimizer searches β in [0, π] instead of [0, π/2] (`Ansatz::beta_max()`).
+
+Every shot is a valid team (`valid_share` = 1). `sample_dicke(n, k, shots, seed)` samples the bare Dicke state for tests: `test_dicke_state_is_uniform_over_weight_k` checks that every weight-k string appears in near-equal numbers and that no other string appears. Two-qubit gates per layer are 2 per nonzero coupling plus 4 per ring pair. The one-off Dicke preparation is extra.
 
 ## Sub-QUBO decomposition
 
@@ -53,9 +63,23 @@ This lifts the 26-qubit limit: a 27-drug instance runs as 8-qubit circuits (test
 
 Another window choice is a new `Decomposer`. A smarter acceptance rule is a new `Merger`.
 
+**Search options** (all opt-in; the defaults reproduce the loop above exactly, checked by `test_defaults_reproduce_the_original_loop`):
+
+| `ModuleConfig` field | default | what it does |
+|---|---|---|
+| `qaoa_window_rule` | `"random"` | `"rotate"`: the non-impact outsiders walk one seeded permutation of all drugs, so every outsider gets a turn instead of a random draw each round |
+| `qaoa_impact` | `"join"` | `"swap"`: rank outsiders by their best single swap with a team member, min_i (g_j − b_ij − h_i), instead of the energy of joining, g_j |
+| `qaoa_kicks` | 0 | iterated local search: when `patience` rounds bring nothing, restart from the **best** team with `qaoa_kick_size` (default 2) members swapped for random outsiders, at most this many times. `qaoa_rounds` then bounds the rounds *between* kicks. The best team is returned |
+| `qaoa_restarts` | 1 | independent runs: the first from `qaoa_start`, the rest from random teams (seeds `seed + r`); the best is kept. Rounds, kicks and sub-solves are summed in `extra` |
+| `qaoa_inner` | `"qaoa"` | `"exact"`: solve each window by enumeration instead of a circuit (the ablation) |
+
+`extra["decomposition"]` adds `restarts`, `best_restart`, `kicks`, `rule` and `impact`. With restarts, `round_energies` and `start_energy` belong to the best restart.
+
+The study `python/qaoa_improvements_study.py` measures what each option buys: [`data/qaoa_improvements_report.md`](../../data/qaoa_improvements_report.md), figure `54_qaoa_improvements`.
+
 **λ study.** `python/qaoa_lambda_study.py` runs exact search, one full circuit (3 seeds) and decomposed QAOA (m = 10, random start, 3 seeds) on both real datasets for k ∈ {2, 3} and λ ∈ {0.5, 1, 2, 3, 5}. It shows how λ changes the exact team, and how often QAOA picks it. Runs go to `data/qaoa_lambda_runs.jsonl` (resumable), the summary to [`data/qaoa_lambda_report.md`](../../data/qaoa_lambda_report.md) and the figure to `docs/figures/53_qaoa_lambda.*`.
 
-**Memory.** CUDA-Q keeps memory from every circuit evaluation, about 60–90 MB per decomposed n = 16 solve, so the worker process grows without bound. Both studies call `module_interface.recycle_isolated_workers()` after each run, restarting the worker past 2 GiB (`--worker-max-gb`). For extra safety, run long studies under a memory cap, e.g. `systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=0 uv run python/bench_decomposition.py`.
+**Memory.** CUDA-Q keeps memory from every circuit evaluation, about 60–90 MB per decomposed n = 16 solve, so the worker process grows without bound. Both studies call `module_interface.recycle_isolated_workers()` after each run, restarting the worker past 2 GiB (`--worker-max-gb`). For extra safety, run long studies under a memory cap, e.g. `systemd-run --user --scope -p MemoryMax=5G -p MemorySwapMax=0 ./run.sh --py python/bench_decomposition.py`.
 
 ## Configuration
 

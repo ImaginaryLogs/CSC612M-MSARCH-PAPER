@@ -9,12 +9,12 @@ visualize_html.py  one self-contained interactive page (plotly.js inlined, works
 ```
 
 ```sh
-uv run python/visualize.py                      # -> docs/figures/*.png, *.pdf
-uv run python/visualize_html.py                 # -> docs/figures/dashboard.html
-uv run python/visualize.py --k 7 --qaoa-n 10 --formats png,svg --out /tmp/figs
+./run.sh --py python/visualize.py          # -> docs/figures/*.png, *.pdf
+./run.sh --py python/visualize_html.py     # -> docs/figures/dashboard.html
+./run.sh --py python/visualize.py --k 7 --qaoa-n 10 --formats png,svg --out /tmp/figs
 ```
 
-Options (both scripts): `--dataset` (a folder under `data/raw/extended/`, default `no_pk_genes`, the data behind `data/real_data_report.md`), `--k`, `--lam`, `--chains`/`--sweeps` (the traced SA run), `--qaoa-n`, `--qaoa-p`, `--qaoa-window`/`--qaoa-start` (solve the whole instance by Sub-QUBO decomposition instead of a top-N subset), `--skip-qaoa`. The matplotlib and plotly libraries are in the `viz` dependency group, which `uv sync` installs by default.
+Options (both scripts): `--dataset` (a folder under `data/raw/extended/`, default `no_pk_genes`, the data behind `data/real_data_report.md`), `--k`, `--lam`, `--chains`/`--sweeps` (the traced SA run), `--qaoa-n`, `--qaoa-p`, `--qaoa-window`/`--qaoa-start` (solve the whole instance by Sub-QUBO decomposition instead of a top-N subset), `--skip-qaoa`. The matplotlib and plotly libraries (the `viz` dependency group) are in the environment `./run.sh` creates.
 
 ## Data (`viz_data.py`)
 

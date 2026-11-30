@@ -1,0 +1,238 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "CITALOPRAM HYDROBROMIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "KCNH2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC6A4"
+              }
+            }
+          ]
+        },
+        {
+          "name": "CITALOPRAM",
+          "interactions": [
+            {
+              "gene": {
+                "name": "ADRA1A"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC6A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "RPP30"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C19"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC6A3"
+              }
+            },
+            {
+              "gene": {
+                "name": "GLDC"
+              }
+            },
+            {
+              "gene": {
+                "name": "FKBP5"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2D6"
+              }
+            },
+            {
+              "gene": {
+                "name": "EHMT2"
+              }
+            },
+            {
+              "gene": {
+                "name": "RFK"
+              }
+            },
+            {
+              "gene": {
+                "name": "IL11"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLITRK5"
+              }
+            },
+            {
+              "gene": {
+                "name": "FAIM2"
+              }
+            },
+            {
+              "gene": {
+                "name": "GSK3B"
+              }
+            },
+            {
+              "gene": {
+                "name": "HTR1B"
+              }
+            },
+            {
+              "gene": {
+                "name": "NEDD4L"
+              }
+            },
+            {
+              "gene": {
+                "name": "HRH1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIK2"
+              }
+            },
+            {
+              "gene": {
+                "name": "RORA"
+              }
+            },
+            {
+              "gene": {
+                "name": "ERICH3"
+              }
+            },
+            {
+              "gene": {
+                "name": "SERPINE1"
+              }
+            },
+            {
+              "gene": {
+                "name": "REEP5"
+              }
+            },
+            {
+              "gene": {
+                "name": "KCNE1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C9"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRM1"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC6A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PAPLN"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C18"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1C"
+              }
+            },
+            {
+              "gene": {
+                "name": "TPH1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIK4"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIA3"
+              }
+            },
+            {
+              "gene": {
+                "name": "METTL21A"
+              }
+            },
+            {
+              "gene": {
+                "name": "CREB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "KCNH2"
+              }
+            },
+            {
+              "gene": {
+                "name": "KCNE2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SRP19"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRK5"
+              }
+            },
+            {
+              "gene": {
+                "name": "CRHR2"
+              }
+            },
+            {
+              "gene": {
+                "name": "BMP5"
+              }
+            },
+            {
+              "gene": {
+                "name": "COL26A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "DTNBP1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

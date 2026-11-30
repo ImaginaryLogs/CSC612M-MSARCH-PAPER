@@ -1,0 +1,123 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "BUPROPION HYDROCHLORIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "SLC6A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC6A3"
+              }
+            },
+            {
+              "gene": {
+                "name": "JUN"
+              }
+            }
+          ]
+        },
+        {
+          "name": "BUPROPION HYDROCHLORIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "SLC6A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRL"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC6A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "DRD1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2B6"
+              }
+            },
+            {
+              "gene": {
+                "name": "DBH"
+              }
+            },
+            {
+              "gene": {
+                "name": "ACE"
+              }
+            },
+            {
+              "gene": {
+                "name": "SACM1L"
+              }
+            },
+            {
+              "gene": {
+                "name": "EPB41"
+              }
+            },
+            {
+              "gene": {
+                "name": "APOE"
+              }
+            },
+            {
+              "gene": {
+                "name": "GALR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC18A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "FKBP5"
+              }
+            },
+            {
+              "gene": {
+                "name": "COMT"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC6A3"
+              }
+            }
+          ]
+        },
+        {
+          "name": "BUPROPION HYDROBROMIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "SLC6A3"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC6A2"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

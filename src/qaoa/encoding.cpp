@@ -45,4 +45,19 @@ Qubo PenaltyEncoding::encode(const CombinationProblem& p) const {
     return q;
 }
 
+Qubo UnpenalizedEncoding::encode(const CombinationProblem& p) const {
+    if (p.k < 0 || p.k > p.n) throw std::invalid_argument("need 0 <= k <= n");
+    Qubo q;
+    q.n = p.n;
+    q.target_ones = p.k;
+    q.var_map = p.var_map;
+    q.a.resize(p.n);
+    q.b.assign(static_cast<std::size_t>(p.n) * p.n, 0.0);
+    for (int i = 0; i < p.n; ++i) {
+        q.a[i] = -p.w[i];
+        for (int j = i + 1; j < p.n; ++j) q.b[i * p.n + j] = p.lambda * p.P[i * p.n + j];
+    }
+    return q;
+}
+
 }  // namespace qaoa

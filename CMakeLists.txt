@@ -58,13 +58,14 @@ add_sa_scalar(sa_scalar_checked)
 target_compile_definitions(sa_scalar_checked PUBLIC SA_CHECK_G)
 
 # sa_avx2: the same simulated annealing with the hot loop in AVX2 assembly
-# (src/asm/sa_avx2.asm, NASM, Windows x64 only) and a C driver (src/sa_avx2.c). Same
-# decisions as sa_scalar for the same seed (paper test T7, checked by
-# tests/sa_avx2_test.c). Needs NASM on PATH or in C:/Program Files/NASM (CMake looks
-# there), or set CMAKE_ASM_NASM_COMPILER. Skipped on any other OS or CPU.
-option(AD_BUILD_AVX2 "Build the AVX2 (NASM) simulated-annealing backend (Windows x64)" ON)
-if(AD_BUILD_AVX2 AND NOT (WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|x64)$"))
-  message(STATUS "AVX2 backend skipped: it is Windows x64 only")
+# (src/asm/sa_avx2.asm, NASM; elf64 on Linux, win64 on Windows) and a C driver
+# (src/sa_avx2.c). Same decisions as sa_scalar for the same seed (paper test T7, checked
+# by tests/sa_avx2_test.c). Needs NASM on PATH (on Windows CMake also looks in
+# C:/Program Files/NASM), or set CMAKE_ASM_NASM_COMPILER. Skipped on any other OS or CPU.
+option(AD_BUILD_AVX2 "Build the AVX2 (NASM) simulated-annealing backend (x86-64)" ON)
+if(AD_BUILD_AVX2 AND NOT ((WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+                          AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|x64)$"))
+  message(STATUS "AVX2 backend skipped: it needs 64-bit x86 Linux or Windows")
   set(AD_BUILD_AVX2 OFF)
 endif()
 if(AD_BUILD_AVX2)
@@ -73,7 +74,11 @@ if(AD_BUILD_AVX2)
   if(CMAKE_ASM_NASM_COMPILER)
     # Say the object format outright: CMake guesses it from the C compiler's pointer
     # size, and falls back to win32 when that probe fails (seen with MinGW).
-    set(CMAKE_ASM_NASM_OBJECT_FORMAT win64)
+    if(WIN32)
+      set(CMAKE_ASM_NASM_OBJECT_FORMAT win64)
+    else()
+      set(CMAKE_ASM_NASM_OBJECT_FORMAT elf64)
+    endif()
     enable_language(ASM_NASM)
   else()
     message(WARNING
@@ -153,7 +158,8 @@ if(AD_BUILD_CUDA AND CMAKE_CUDA_COMPILER)
   foreach(target exact_cuda sa_cuda)
     target_include_directories(${target} PUBLIC include)
     set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE ON CUDA_STANDARD 17)
-    target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CUDA>:--fmad=false;--ftz=false>")
+    # -lineinfo changes no code; it lets Nsight Compute map its counters to source lines.
+    target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CUDA>:--fmad=false;--ftz=false;-lineinfo>")
     target_link_libraries(${target} PUBLIC CUDA::cudart_static)
   endforeach()
   target_link_libraries(sa_cuda PUBLIC sa_scalar) # shared types and sa_status_message
@@ -192,8 +198,8 @@ if(AD_BUILD_PYTHON)
   )
   if(NOT pybind11_DIR_result EQUAL 0)
     message(FATAL_ERROR
-      "could not locate pybind11 via ${Python_EXECUTABLE} -- run `uv sync` first "
-      "(pybind11 is a dev dependency in pyproject.toml), or configure with "
+      "could not locate pybind11 via ${Python_EXECUTABLE} -- build with ./run.sh "
+      "(Linux, WSL) or run.bat (Windows), which set up Python first, or configure with "
       "-DAD_BUILD_PYTHON=OFF to build only the C core and its test")
   endif()
 

@@ -2,7 +2,10 @@
 
 The `qaoa` platform is a native C++ module compiled by CUDA-Q's compiler `nvq++`, so it is timed the same way as the scalar / AVX2 / CUDA simulated-annealing backends. This page covers installing CUDA-Q's C++ toolchain. `pip install cudaq` gives only the Python API, without `nvq++`, so it is **not** enough.
 
-Tested with **CUDA-Q 0.17.0**, CUDA 13.3, and driver 610 on an RTX 3050 Ti Laptop GPU (Arch Linux).
+Tested with **CUDA-Q 0.17.0**:
+
+- Arch Linux: CUDA 13.3, driver 610, RTX 3050 Ti Laptop GPU.
+- WSL (2026-11-30): Ubuntu 26.04, CUDA 13.1.1, driver 610.88, RTX 5070 Ti, the `cu13` installer. `qaoa_math_test` and the 29 tests in `tests/test_qaoa.py` and `tests/test_cudaq_load.py` passed. `./run.sh --platforms exact_cpu qaoa` found the same team as exhaustive search on the real data (k = 2) and on 12 synthetic drugs (k = 3). On 20 synthetic drugs (k = 3) it returned a valid but worse team.
 
 ## Pick the installer
 
@@ -48,18 +51,20 @@ CUDA-Q has **no native Windows build**. On Windows it runs inside WSL 2, which s
    wsl --install -d Ubuntu-24.04
    wsl --update
    ```
-2. **Inside Ubuntu (WSL).**
+2. **Inside Ubuntu (WSL).** `nvidia-smi` must list your GPU; note the CUDA version in its header. Install the project's build tools, plus the CUDA libraries CUDA-Q needs:
    ```sh
-   nvidia-smi                                   # must list your GPU; note the CUDA version
-   sudo apt update && sudo apt install -y build-essential cmake curl git
+   sudo apt-get update
+   sudo apt-get install -y build-essential cmake ninja-build nasm curl git
+   # Ubuntu 26.04: CUDA 13.1 from the Ubuntu archive (compiler and the libraries CUDA-Q loads)
+   sudo apt-get install -y cuda-compiler-13-1 cuda-cudart-dev-13-1 cuda-nvrtc-13-1 libcusolver-13-1 \
+       libcusparse-13-1 libcublas-13-1 libcurand-13-1 libnvjitlink-13-1
    ```
-   Then run the same installer steps as Arch step 2 (pick cu12 or cu13 from the `nvidia-smi` header), and add `set_env.sh` to `~/.bashrc` as in Arch step 3.
-3. **Build the project from WSL**, not from `run.bat`. Clone the repo into the WSL filesystem (`~/...`, not `/mnt/c/...`, which is much slower), then:
-   ```sh
-   curl -LsSf https://astral.sh/uv/install.sh | sh
-   scripts/build_native.sh
-   ```
-   `run.bat` builds the Windows-native modules (scalar, AVX2) with Visual Studio and cannot build `qaoa`. Set `AD_SKIP_CUDAQ=1`, or run `run.bat --skip-cudaq`, to silence its CUDA-Q check.
+   Then run the same installer steps as Arch step 2 (pick cu12 or cu13 from the `nvidia-smi` header), and add `set_env.sh` to `~/.bashrc` as in Arch step 3. NVIDIA tests CUDA-Q's binaries on Ubuntu 22.04 and 24.04.
+3. **Build the project from WSL** with `./run.sh --build`, which builds `qaoa` when it finds `nvq++`. A checkout on the Windows drive (`/mnt/c/...`) works too, since the WSL build uses its own folders; one on the WSL filesystem (`~/...`) builds faster.
+
+   `nvq++` splits paths at spaces, so it fails in a folder such as `/mnt/c/Users/First Last/...`. For a checkout like that, the build script builds `qaoa` through a link without spaces, into `~/.cache/csc612m-ad-combo/<id>/build-cudaq` (it prints the folder; run its math test with `ctest --test-dir <folder>`). Otherwise it builds in `build-cudaq/`. Either way it runs one job at a time: `nvq++` first writes each object into the build folder under the source's name, so parallel jobs take each other's objects, and the module and the math test compile the same sources for different targets.
+
+   `run.bat` builds the Windows-native modules with Visual Studio and cannot build `qaoa`. Set `AD_SKIP_CUDAQ=1`, or run `run.bat --skip-cudaq`, to silence its CUDA-Q check.
 
 ## Verify
 

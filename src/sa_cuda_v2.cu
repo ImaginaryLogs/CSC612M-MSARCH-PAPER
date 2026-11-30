@@ -27,6 +27,11 @@
  *     8-wide speculative pass.
  * Either way the decisions are exactly those of sa_scalar.c.
  *
+ * When one chain's g and team do not fit in a block's shared memory (n above 16,896 on an
+ * RTX 5070 Ti), g stays in global memory and only the team stays in shared memory. The
+ * arithmetic is the same. The annealing kernel is compiled once for each case, so the
+ * usual one still knows that its g is in shared memory.
+ *
  * A pass never crosses a sweep boundary, so all of it uses one temperature.
  * @see docs/modules/sa-cuda.md
  */
@@ -194,7 +199,9 @@ __global__ void sa2_init_kernel(V2Args a) {
 }
 
 /// run_chain() of sa_scalar.c for proposals first_step .. end_step - 1 of every chain, one
-/// warp per chain.
+/// warp per chain. kGInShared says where the chain's g lives while it runs: copied into
+/// shared memory, or (when it does not fit there) in place in its row of global memory.
+template <bool kGInShared>
 __global__ void sa2_run_kernel(V2Args a, long long first_step, long long end_step) {
     extern __shared__ __align__(16) unsigned char smem[];
     const int lane = threadIdx.x & (kWarpSize - 1);
@@ -203,16 +210,24 @@ __global__ void sa2_run_kernel(V2Args a, long long first_step, long long end_ste
     if (t >= a.chains) return; // the whole warp: every lane has the same t
 
     unsigned char *mine = smem + static_cast<size_t>(warp) * a.chain_shared_bytes;
-    float *g = reinterpret_cast<float *>(mine);
-    uint16_t *order = reinterpret_cast<uint16_t *>(mine + static_cast<size_t>(a.row) * sizeof(float));
     float *saved_g = a.g + static_cast<size_t>(t) * a.row;
+    float *g;
+    uint16_t *order;
+    if constexpr (kGInShared) {
+        g = reinterpret_cast<float *>(mine);
+        order = reinterpret_cast<uint16_t *>(mine + static_cast<size_t>(a.row) * sizeof(float));
+    } else {
+        g = saved_g;
+        order = reinterpret_cast<uint16_t *>(mine);
+    }
     int *saved_order = a.order + static_cast<size_t>(t) * a.n;
     int *best_team = a.best_team + static_cast<size_t>(t) * a.k;
-    const int groups = a.row / kGroup;
 
     // Load the chain into shared memory.
-    for (int x = lane; x < groups; x += kWarpSize)
-        reinterpret_cast<float4 *>(g)[x] = reinterpret_cast<const float4 *>(saved_g)[x];
+    if constexpr (kGInShared) {
+        for (int x = lane; x < a.row / kGroup; x += kWarpSize)
+            reinterpret_cast<float4 *>(g)[x] = reinterpret_cast<const float4 *>(saved_g)[x];
+    }
     for (int v = lane; v < a.n; v += kWarpSize) order[v] = static_cast<uint16_t>(saved_order[v]);
     __syncwarp();
 
@@ -288,10 +303,12 @@ __global__ void sa2_run_kernel(V2Args a, long long first_step, long long end_ste
         ++q;
     }
 
-    // Save the chain for the next launch.
+    // Save the chain for the next launch (a g in global memory is already there).
     __syncwarp();
-    for (int x = lane; x < groups; x += kWarpSize)
-        reinterpret_cast<float4 *>(saved_g)[x] = reinterpret_cast<const float4 *>(g)[x];
+    if constexpr (kGInShared) {
+        for (int x = lane; x < a.row / kGroup; x += kWarpSize)
+            reinterpret_cast<float4 *>(saved_g)[x] = reinterpret_cast<const float4 *>(g)[x];
+    }
     for (int v = lane; v < a.n; v += kWarpSize) saved_order[v] = order[v];
     if (lane == 0) {
         a.energy[t] = energy;
@@ -305,10 +322,10 @@ __global__ void sa2_run_kernel(V2Args a, long long first_step, long long end_ste
 /* Host                                                                       */
 /* ------------------------------------------------------------------------- */
 
-/// Shared memory one chain needs: its g (a padded row of floats), then its team order (n
-/// 16-bit drug numbers), each a multiple of 16 bytes.
-size_t chain_shared_bytes(size_t n) {
-    return row_length(n) * sizeof(float) + (n * sizeof(uint16_t) + 15) / 16 * 16;
+/// Shared memory one chain needs: its g (a padded row of floats) when that is kept there,
+/// then its team order (n 16-bit drug numbers), each a multiple of 16 bytes.
+size_t chain_shared_bytes(size_t n, bool g_in_shared) {
+    return (g_in_shared ? row_length(n) * sizeof(float) : 0) + (n * sizeof(uint16_t) + 15) / 16 * 16;
 }
 
 /// The most dynamic shared memory a block may use on this GPU, once a kernel opts in.
@@ -320,23 +337,28 @@ size_t shared_limit() {
     return static_cast<size_t>(bytes);
 }
 
-int largest_n(size_t limit) {
-    size_t n = std::min<size_t>(limit / 6 + 16, 65536); // order holds 16-bit drug numbers
-    while (n > 0 && chain_shared_bytes(n) > limit) --n;
+/// The largest n whose chain state fits in `limit` bytes of shared memory.
+int largest_n(size_t limit, bool g_in_shared) {
+    // The order holds 16-bit drug numbers, and each drug takes at least 2 bytes.
+    size_t n = std::min<size_t>(limit / (g_in_shared ? 6 : 2) + 16, 65536);
+    while (n > 0 && chain_shared_bytes(n, g_in_shared) > limit) --n;
     return static_cast<int>(n);
 }
 
 SaStatus solve_v2(const SaProblem &p, const SaSettings &s, SaResult &result, uint8_t *trace,
                   const SaCudaOptions &options, SaCudaStats &stats) {
+    bool g_in_shared = true;
     if (p.n > 0) { // checked first, so an oversized n fails before the O(n^2) model build
         require_device();
         const size_t limit = shared_limit();
-        if (chain_shared_bytes(static_cast<size_t>(p.n)) > limit) {
+        g_in_shared = !options.v2_g_in_global &&
+                      chain_shared_bytes(static_cast<size_t>(p.n), true) <= limit;
+        if (!g_in_shared && p.n > largest_n(limit, false)) {
             throw std::invalid_argument(
-                "cuda_v2 keeps each chain's g and team in shared memory: n=" + std::to_string(p.n) +
-                " needs " + std::to_string(chain_shared_bytes(static_cast<size_t>(p.n))) +
+                "cuda_v2 keeps each chain's team in shared memory: n=" + std::to_string(p.n) +
+                " needs " + std::to_string(chain_shared_bytes(static_cast<size_t>(p.n), false)) +
                 " bytes, but a block on this GPU has " + std::to_string(limit) + " (n <= " +
-                std::to_string(largest_n(limit)) + "); use platform \"cuda\"");
+                std::to_string(largest_n(limit, false)) + "); use platform \"cuda\"");
         }
     }
 
@@ -360,16 +382,17 @@ SaStatus solve_v2(const SaProblem &p, const SaSettings &s, SaResult &result, uin
     start_memory_stats();
 
     const size_t row = row_length(n);
-    const size_t per_chain = chain_shared_bytes(n);
+    const size_t per_chain = chain_shared_bytes(n, g_in_shared);
     const size_t limit = shared_limit();
+    const auto run_kernel = g_in_shared ? &sa2_run_kernel<true> : &sa2_run_kernel<false>;
     // Blocks may use more than the default 48 KB of shared memory only if the kernel asks.
-    check(cudaFuncSetAttribute(sa2_run_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize,
+    check(cudaFuncSetAttribute(run_kernel, cudaFuncAttributeMaxDynamicSharedMemorySize,
                                static_cast<int>(limit)),
           "allow large shared memory");
     // As many chains per block as asked, within the shared memory and the kernel's thread
     // limit (its registers per thread bound the block size).
     cudaFuncAttributes kernel{};
-    check(cudaFuncGetAttributes(&kernel, reinterpret_cast<const void *>(sa2_run_kernel)),
+    check(cudaFuncGetAttributes(&kernel, reinterpret_cast<const void *>(run_kernel)),
           "kernel attributes");
     const int wanted = options.v2_chains_per_block > 0 ? options.v2_chains_per_block : kDefaultChainsPerBlock;
     const int per_block = static_cast<int>(std::min<size_t>(
@@ -423,10 +446,11 @@ SaStatus solve_v2(const SaProblem &p, const SaSettings &s, SaResult &result, uin
     stats.blocks = static_cast<int>(blocks);
     stats.chains_per_block = per_block;
     stats.shared_bytes_per_block = shared;
+    stats.g_in_shared = g_in_shared;
     if (model.can_swap) {
         const long long total = static_cast<long long>(s.sweeps) * p.n;  // proposals per chain
         run_in_launches(total, options, stats, [&](long long first, long long end) {
-            sa2_run_kernel<<<blocks, per_block * kWarpSize, shared>>>(a, first, end);
+            run_kernel<<<blocks, per_block * kWarpSize, shared>>>(a, first, end);
         });
     }
     e2.record();
@@ -465,5 +489,5 @@ SaStatus sa_cuda_v2_solve(const SaProblem *problem, const SaSettings *settings, 
 
 int sa_cuda_v2_max_n() {
     if (sa_cuda_device_name().empty()) return 0;
-    return largest_n(shared_limit());
+    return largest_n(shared_limit(), false);
 }

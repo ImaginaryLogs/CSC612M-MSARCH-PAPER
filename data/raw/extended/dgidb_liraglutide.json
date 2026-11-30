@@ -1,0 +1,43 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "LIRAGLUTIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "GLP1R"
+              }
+            }
+          ]
+        },
+        {
+          "name": "LIRAGLUTIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "GLP1R"
+              }
+            },
+            {
+              "gene": {
+                "name": "CNR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GCG"
+              }
+            },
+            {
+              "gene": {
+                "name": "INS"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -5,7 +5,7 @@
 [![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)](include/module.hpp)
 [![AVX2](https://img.shields.io/badge/AVX2%20(NASM)-built-brightgreen)](docs/modules/sa-avx2.md)
 [![CUDA](https://img.shields.io/badge/CUDA-exact%20%2B%20SA%20v1%2Fv2-76B900?logo=nvidia&logoColor=white)](docs/modules/sa-cuda.md)
-[![CUDA--Q](https://img.shields.io/badge/CUDA--Q-QAOA%20planned-76B900?logo=nvidia&logoColor=white)](docs/TODO.md)
+[![CUDA--Q](https://img.shields.io/badge/CUDA--Q-QAOA%20built-brightgreen?logo=nvidia&logoColor=white)](docs/modules/qaoa-cudaq.md)
 [![Build](https://img.shields.io/badge/build-CMake%20%2B%20uv-informational)](CMakeLists.txt)
 [![Status](https://img.shields.io/badge/status-active%20development-yellow)](docs/TODO.md)
 [![Last Commit](https://img.shields.io/github/last-commit/ImaginaryLogs/CSC612M-MSARCH-PAPER)](https://github.com/ImaginaryLogs/CSC612M-MSARCH-PAPER/commits)
@@ -20,18 +20,29 @@ Built for the CSC612M Computer Architecture integrating project (1st Term, SY 20
 - [`docs/architecture.md`](docs/architecture.md) — file layout and where each piece of logic lives
 - [`docs/modules/`](docs/modules) — one doc per `python/` module, plus [`sa-avx2.md`](docs/modules/sa-avx2.md) for the AVX2 assembly backend and its speedups
 - [`docs/setup/cuda-q.md`](docs/setup/cuda-q.md) — installing CUDA-Q / `nvq++` (Arch Linux, Windows via WSL 2) for the `qaoa` platform
+- [`docs/setup/run-on-another-machine.md`](docs/setup/run-on-another-machine.md) — exact commands to build, test and run every study on another (bigger-GPU) machine and send the results back
 - API reference: run `doxygen` in the repository root (config in [`Doxyfile`](Doxyfile)) and open `docs/doxygen/html/index.html`. It covers the C/C++ headers and sources and the Python modules
 - [`docs/TODO.md`](docs/TODO.md) — the build-out plan and schedule (C++ + AVX2 first, CUDA + CUDA-Q after Milestone 2)
 
 ## Running it
 
+The whole project runs in WSL (Linux). In a WSL terminal, in the repository folder:
+
 ```sh
-uv sync                     # Python deps
-scripts/build_native.sh     # compiles the native solver extension(s); needs nvq++ unless --skip-cudaq
-uv run python/main.py --platforms exact_cpu --k 2 --brute-force-check
+./run.sh
 ```
 
-On Windows, double-click `run.bat`. It offers the first-time setup (a `.venv`, then a CMake build that includes the AVX2 module and, when `nvcc` is found, the CUDA ones), then a menu. **P runs the whole test pipeline** for C, AVX2 and CUDA: build, tests, the real data, cross-platform agreement, reference answers, speed with the proposal's timing method, time to answer, peak memory, GPU counters and one report. The same as `run.bat --pipeline quick` or `full`; see [`docs/modules/evaluation.md`](docs/modules/evaluation.md). The other menu items are: scalar vs AVX2 (and CUDA) on a random problem, the real data, the speed benchmark, the tests, and rebuild. `run.bat <options>` passes options straight to `python\main.py`.
+or from Windows PowerShell, in the same folder:
+
+```powershell
+wsl ./run.sh
+```
+
+It needs the build tools (`sudo apt-get install -y cmake ninja-build nasm g++`), `nvcc` and an NVIDIA GPU for the CUDA platforms (for an RTX 50-series GPU, CUDA 12.8 or newer compiles for it directly; with an older `nvcc` the build falls back to portable GPU code), and [CUDA-Q](docs/setup/cuda-q.md) for `qaoa`. The first build creates a Python environment in `~/.venvs/csc612m-ad-combo`; builds go in `build-linux/`. Neither touches the Windows `.venv\` and `build\` of `run.bat` in the same folder, so don't run `uv sync` or `uv run` there from WSL (they would rebuild `.venv`).
+
+The menu's **P runs the whole test pipeline** for C, AVX2 and CUDA: build, tests, the real data, cross-platform agreement, reference answers, speed with the proposal's timing method, time to answer, peak memory, GPU counters and one report (the same as `./run.sh --pipeline quick` or `full`; see [`docs/modules/evaluation.md`](docs/modules/evaluation.md)). The other items are: scalar vs AVX2 (and CUDA) on a random problem, the real data, the speed benchmark, the tests, and rebuild. `./run.sh <options>` passes options straight to `python/main.py`, and `./run.sh --py <script>` runs any project script.
+
+On Windows without WSL, `run.bat` offers the same menu with a native build (everything except `qaoa`, which needs CUDA-Q).
 
 ## Proposal
 

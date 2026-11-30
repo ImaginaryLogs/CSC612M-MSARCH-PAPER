@@ -1,0 +1,157 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "ROSIGLITAZONE MALEATE",
+          "interactions": []
+        },
+        {
+          "name": "ROSIGLITAZONE MALEATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CRH"
+              }
+            },
+            {
+              "gene": {
+                "name": "RBP4"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLCO2B1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NFE2L2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC2A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "AGTR2"
+              }
+            },
+            {
+              "gene": {
+                "name": "HNF4A"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3CG"
+              }
+            },
+            {
+              "gene": {
+                "name": "CD40LG"
+              }
+            },
+            {
+              "gene": {
+                "name": "NOS1"
+              }
+            },
+            {
+              "gene": {
+                "name": "UCP2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SCD"
+              }
+            },
+            {
+              "gene": {
+                "name": "TG"
+              }
+            },
+            {
+              "gene": {
+                "name": "NPY"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAP2K3"
+              }
+            }
+          ]
+        },
+        {
+          "name": "ROSIGLITAZONE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "PPARG"
+              }
+            },
+            {
+              "gene": {
+                "name": "INS"
+              }
+            },
+            {
+              "gene": {
+                "name": "FFAR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "TRPM3"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C8"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C9"
+              }
+            },
+            {
+              "gene": {
+                "name": "TRPC5"
+              }
+            },
+            {
+              "gene": {
+                "name": "HSD17B10"
+              }
+            }
+          ]
+        },
+        {
+          "name": "ROSIGLITAZONE MALEATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "NFE2L2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPARD"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPARG"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

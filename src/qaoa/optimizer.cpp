@@ -66,7 +66,7 @@ OptimizeResult InterpCobyla::optimize(const CostFn& cost, int p, uint64_t seed) 
     double best_val = INFINITY;
     for (int a = 0; a < s_.grid; ++a) {
         for (int b = 0; b < s_.grid; ++b) {
-            QaoaParams t{{kPi * (a + 0.5) / s_.grid}, {0.5 * kPi * (b + 0.5) / s_.grid}};
+            QaoaParams t{{kPi * (a + 0.5) / s_.grid}, {s_.beta_max * (b + 0.5) / s_.grid}};
             const double v = cost(t);
             ++evals;
             if (v < best_val) best_val = v, best_grid = t;
@@ -76,7 +76,7 @@ OptimizeResult InterpCobyla::optimize(const CostFn& cost, int p, uint64_t seed) 
     if (best_val < best.cost) best = {best_grid, best_val, 0};  // COBYLA never makes it worse
 
     std::mt19937_64 rng(seed);
-    std::uniform_real_distribution<double> gamma_dist(0.0, kPi), beta_dist(0.0, 0.5 * kPi);
+    std::uniform_real_distribution<double> gamma_dist(0.0, kPi), beta_dist(0.0, s_.beta_max);
     for (int depth = 2; depth <= p; ++depth) {
         QaoaParams interp{interpolate(best.params.gammas), interpolate(best.params.betas)};
         OptimizeResult layer_best = cobyla(cost, interp, s_.max_evals, evals);

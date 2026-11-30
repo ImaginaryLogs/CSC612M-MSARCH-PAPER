@@ -1,0 +1,28 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "SEMAGLUTIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "GLP1R"
+              }
+            }
+          ]
+        },
+        {
+          "name": "SEMAGLUTIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "GLP1R"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

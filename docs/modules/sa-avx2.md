@@ -1,6 +1,6 @@
 # AVX2 simulated annealing (`avx2`)
 
-The swap-move simulated annealing of `src/sa_scalar.c`, with its hot loop written in x86-64 AVX2 assembly (NASM). It is **Windows x64 only**. For the same seed it makes **exactly the same accept/reject decisions** as the scalar backend and returns the same best team, energy and counters (paper test T7). Only the speed differs, so the timing comparison measures the hardware and nothing else.
+The swap-move simulated annealing of `src/sa_scalar.c`, with its hot loop written in x86-64 AVX2 assembly (NASM). It builds on x86-64 Linux (including WSL) and Windows. For the same seed it makes **exactly the same accept/reject decisions** as the scalar backend and returns the same best team, energy and counters (paper test T7). Only the speed differs, so the timing comparison measures the hardware and nothing else.
 
 | File | What it is |
 |---|---|
@@ -47,20 +47,22 @@ Every row of λP, and `w` and `g`, is zero-padded to a multiple of 8 floats and 
 
 ### Calling convention
 
-The file is assembled with `nasm -f win64` and uses the Microsoft x64 ABI: arguments arrive in `rcx`, `rdx`, `r8`, `r9`. Any other output format stops the assembler with an error. Each function saves the callee-saved registers it touches, including `xmm6–xmm15`, and ends with `vzeroupper`. There are no unwind tables. Nothing in the kernels can raise, but a debugger cannot walk the stack through them. `sa_avx2_solve()` returns `SA_ERR_UNSUPPORTED_CPU` (Python: `RuntimeError`) when CPUID/XGETBV report no AVX2.
+The file is assembled with `nasm -f elf64` (Linux: the System V ABI, arguments in `rdi`, `rsi`, `rdx`, `rcx`) or `nasm -f win64` (Windows: the Microsoft x64 ABI, arguments in `rcx`, `rdx`, `r8`, `r9`); `ARG0`..`ARG3` name them. Any other output format stops the assembler with an error. Each function saves the callee-saved registers it touches (on Windows that includes `xmm6–xmm15`) and ends with `vzeroupper`. There are no unwind tables. Nothing in the kernels can raise, but a debugger cannot walk the stack through them. `sa_avx2_solve()` returns `SA_ERR_UNSUPPORTED_CPU` (Python: `RuntimeError`) when CPUID/XGETBV report no AVX2.
 
 ## Building, testing, timing
 
 ```sh
-scripts/build_native.sh            # also builds module_2_avx; needs NASM on PATH (or in C:\Program Files\NASM)
-ctest --test-dir build -C Release  # sa_scalar_test, sa_scalar_checked_test, sa_avx2_test
-build/sa_bench --quick             # build/Release/sa_bench.exe with the Visual Studio generator
-uv run python/main.py --platforms scalar avx2 --k 3 --t0 2.0 --t1 0.02
+./run.sh --build                          # also builds module_2_avx; needs nasm
+ctest --test-dir build-linux -C Release   # sa_scalar_test, sa_scalar_checked_test, sa_avx2_test, ...
+build-linux/Release/sa_bench --quick
+./run.sh --platforms scalar avx2 --k 3 --t0 2.0 --t1 0.02
 ```
 
-CMake skips the AVX2 targets on anything other than Windows x64, and with a warning if NASM is missing (`-DAD_BUILD_AVX2=OFF` to skip on purpose). The scalar and exact-search backends stay portable. Tested with MSVC 14.51 (Ninja and Visual Studio generators) and MinGW-w64 GCC 16.1 (Ninja), NASM 3.02, CMake 4.3.
+On native Windows, `run.bat` builds the same targets into `build\Release\`.
 
-`sa_bench` options: `--quick`, `--repeats R`, `--chains C`, `--t0 T --t1 T`, `--csv FILE`, `--no-pin`. Build it **Release**. For the paper's numbers use a GCC/Clang build. There the scalar baseline is `-O2 -fno-tree-vectorize` (decision D4), and an `-O3 -march=native` copy of `sa_scalar.c` is timed as "auto-vec". MSVC has no switch to turn its auto-vectorizer off. On Windows the bench pins itself to a P-core (highest `EfficiencyClass`).
+CMake skips the AVX2 targets on anything other than x86-64 Linux or Windows, and with a warning if NASM is missing (`-DAD_BUILD_AVX2=OFF` to skip on purpose). Tested with MSVC 14.51 (Ninja and Visual Studio generators) and MinGW-w64 GCC 16.1 (Ninja), NASM 3.02, CMake 4.3, and in WSL with GCC 15.2, NASM 3.01, CMake 4.2.3 (2026-11-30; `sa_avx2_test` passed).
+
+`sa_bench` options: `--quick`, `--repeats R`, `--chains C`, `--t0 T --t1 T`, `--csv FILE`, `--no-pin`. Build it **Release**. For the paper's numbers use a GCC/Clang build. There the scalar baseline is `-O2 -fno-tree-vectorize` (decision D4), and an `-O3 -march=native` copy of `sa_scalar.c` is timed as "auto-vec". MSVC has no switch to turn its auto-vectorizer off. On Windows the bench pins itself to a P-core (highest `EfficiencyClass`); on Linux to logical CPU 0, which in WSL is a virtual CPU that Windows places on a core.
 
 ## Results
 

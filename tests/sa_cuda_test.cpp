@@ -7,9 +7,9 @@
  * checked decision for decision against sa_scalar.c and, when the AVX2 backend is built
  * (SA_TEST_HAVE_AVX2), against it too, and both v2 kernels also against v1 (paper test
  * T7): same trace, same best team, same energy, same counters. It also checks that how a
- * run is split into kernel launches, and how many chains share a v2 block, change
- * nothing, and runs T7 as the proposal states it: the first million decisions of 64
- * chains.
+ * run is split into kernel launches, how many chains share a v2 block, and whether v2
+ * keeps g in shared or global memory change nothing, and runs T7 as the proposal states
+ * it: the first million decisions of 64 chains.
  *
  * Exits 77 (ctest "skipped") when there is no CUDA device.
  */
@@ -377,6 +377,55 @@ static void test_v2_chains_per_block()
     }
 }
 
+/* v2's other path: g left in global memory, as it is when it does not fit in shared
+   memory. Forced here, at sizes where it would fit. */
+static void test_v2_g_in_global()
+{
+    printf("v2 with g in global memory (the path for very large n)\n");
+    struct Case { int n, k, chains, sweeps; double t0, t1; };
+    /* Tiny; more chains than a warp; hot; across update boundaries; large; and two long
+       runs that rebuild g many times. */
+    const Case cases[] = {{2, 1, 3, 150, 2.0, 0.02},  {33, 9, 40, 150, 2.0, 0.02},
+                          {129, 3, 5, 150, 8.0, 8.0}, {513, 7, 6, 30, 2.0, 0.02},
+                          {2500, 5, 5, 3, 2.0, 0.02}, {40, 6, 4, 3000, 2.0, 0.02},
+                          {300, 20, 4, 400, 4.0, 0.5}};
+    int passed = 0, total = 0;
+    for (const Case &c : cases) {
+        const Instance in = random_instance(c.n, c.k, 1.0);
+        SaSettings s = default_settings();
+        s.chains = c.chains;
+        s.sweeps = c.sweeps;
+        s.t0 = c.t0;
+        s.t1 = c.t1;
+        s = with_full_trace(s, c.n);
+        const Run scalar = run_cpu(sa_scalar_solve, in.problem(), s);
+        for (const Backend &b : kBackends) {
+            if (!b.v2) continue;
+            for (long long cap : {0LL, 23LL}) { /* launches sized by time, then 23 steps each */
+                SaCudaOptions options;
+                options.v2_g_in_global = true;
+                options.max_steps_per_launch = cap;
+                if (cap) options.target_launch_seconds = 1.0;
+                SaCudaStats stats;
+                const Run gpu = run_gpu(b, in.problem(), s, options, &stats);
+                const std::string label = std::string(b.name) + ", g in global, n=" + std::to_string(c.n) +
+                                          ", cap " + std::to_string(cap);
+                passed += same(scalar, gpu, in.k, s, label);
+                total++;
+                CHECK(!stats.g_in_shared, "%s: g sat in shared memory", label.c_str());
+            }
+        }
+    }
+    printf("  %d of %d runs identical to scalar\n", passed, total);
+
+    const Instance in = random_instance(2048, 5, 1.0);
+    SaSettings s = default_settings();
+    s.sweeps = 1;
+    SaCudaStats stats;
+    const Run normal = run_gpu(kBackends[1], in.problem(), s, SaCudaOptions{}, &stats);
+    CHECK(normal.status == SA_OK && stats.g_in_shared, "n = 2048 should keep g in shared memory");
+}
+
 /* How the run is split into launches must not change anything: one proposal per launch,
    splits that cut sweeps at every offset, and one big launch. */
 static void test_launch_splitting()
@@ -440,7 +489,8 @@ static void test_t7_million_decisions()
     }
 }
 
-/* A chain too big for a block's shared memory is refused before any work is done. */
+/* A chain whose team is too big for a block's shared memory is refused before any work is
+   done (below that limit, a g too big for it just stays in global memory). */
 static void test_v2_size_limit()
 {
     const int max_n = sa_cuda_v2_max_n();
@@ -525,7 +575,10 @@ int main()
                                test_chain_counts,          test_v2_update_boundaries,
                                test_v2_chains_per_block,   test_launch_splitting,
                                test_long_runs,             test_t7_million_decisions,
-                               test_v2_size_limit,         test_edge_cases};
+                               /* The tests above share one random stream: add new
+                                  ones below, so their instances stay the same. */
+                               test_v2_g_in_global,        test_v2_size_limit,
+                               test_edge_cases};
     for (const auto test : tests) {
         try {
             test();

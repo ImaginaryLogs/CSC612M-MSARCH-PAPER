@@ -1,0 +1,88 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "MEMANTINE HYDROCHLORIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CYP2E1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN2A"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN3A"
+              }
+            },
+            {
+              "gene": {
+                "name": "NR1I2"
+              }
+            },
+            {
+              "gene": {
+                "name": "BCHE"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN2B"
+              }
+            }
+          ]
+        },
+        {
+          "name": "MEMANTINE HYDROCHLORIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "GRIN2D"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN2A"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN3A"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN3B"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN2B"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN2C"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -42,20 +42,33 @@ The **should-have**/**optional** tier, built only once Phase 1's reference exist
   - [x] Decomposition performance study complete (295 runs, `data/qaoa_decomposition_report.md`, figures `50–52`): random start 75% optimal, greedy start 100%, one full circuit 21%. The CUDA-Q worker leaks memory per circuit, which caused the earlier OOM; long loops now restart it past 2 GiB (`module_interface.recycle_isolated_workers()`) *(2026-11-26)*
 - [x] **Target: Nov 29** — CUDA SA v2 (warp per chain) — platform `cuda_v2` (`src/sa_cuda_v2.cu`); identical decisions to `scalar`, `avx2` and `cuda` including T7; faster than v1 at every n and chain count measured (n = 64–8,192), except a tie at n = 64 with 16,384 or more chains, see `docs/modules/sa-cuda.md` *(2026-11-30)*
 - [x] Nsight profiling of v1 and v2 — Nsight Systems timelines and Nsight Compute counters (memory bandwidth, cache hit rates, occupancy), `scripts\profile_cuda.ps1`; see "Profiling" in `docs/modules/sa-cuda.md` *(2026-11-30)*
+  - [ ] Linux/WSL: `scripts/profile_cuda.sh` (the same runs as `profile_cuda.ps1`) + `python/nsight_summary.py`; counters not yet collected there (Ubuntu's Nsight tools didn't work in WSL, see `docs/modules/sa-cuda.md`)
+- [x] Throughput / time-to-answer / energy (nvidia-smi) study: `python/bench_cuda_sa.py`, `python/gpu_energy.py` → `data/cuda_sa_report.md`, figures `60–61` *(2026-11-30)*
+  - [ ] repeat it with the current kernels (`--out DIR`): the saved results were measured with an earlier pair, on an RTX 3050 Ti Laptop (`docs/modules/sa-cuda.md`)
 - [x] **Target: Nov 29** — QAOA for `n` up to 24; study the effect of `lambda` on the chosen combination — n = 24 done (one circuit, ~2 min; decomposition, seconds). λ study: `python/qaoa_lambda_study.py`, `data/qaoa_lambda_report.md`, figure `53_qaoa_lambda` (140 runs, both real datasets, k ∈ {2, 3}, λ ∈ {0.5…5}). The exact team does not change across λ ∈ [0.5, 5]. Decomposed QAOA finds it in 100% of runs, one full circuit in 37% (0% at n = 16, k = 3, where only ~0–1% of shots are valid) *(2026-11-26)*
 - [ ] **Target: Nov 29** — large-instance (hundreds–thousands of drugs) speed tests across scalar/AVX2/CUDA — n = 64–8,192 for AVX2, CUDA v1 and v2 done with `bench/sa_cuda_bench.cpp` (`docs/modules/sa-cuda.md`); through the pipeline for n = 128–2,048 and k = 3, 5, 8 with the proposal's timing method (`docs/modules/evaluation.md`) *(2026-11-30)*; still to do: figures
-- [ ] *(stretch, only if everything above lands by Nov 22)* XY-mixer QAOA from a Dicke state — avoids ever producing an invalid combination, but needs a harder circuit
+- [x] *(stretch)* XY-mixer QAOA from a Dicke state — `XYMixerQaoa` (`qaoa_ansatz="xy"`): Bärtschi–Eidenbenz Dicke preparation + ring XY mixer on the unpenalized QUBO; every shot is valid (`tests/test_qaoa.py`: Dicke uniformity, 100% valid shots) *(2026-11-30)*
+  - [x] Decomposition search options: `qaoa_window_rule="rotate"`, `qaoa_impact="swap"`, `qaoa_kicks` (iterated local search), `qaoa_restarts`; defaults unchanged *(2026-11-30)*
+  - [x] Exact-window ablation (`qaoa_inner="exact"`): QAOA windows and exact windows end at the same energy on all 135 paired runs (`data/qaoa_ablation_report.md`) *(2026-11-30)*
+  - [x] Improvement study `python/qaoa_improvements_study.py` → `data/qaoa_improvements_report.md`: one circuit 12% → 92% (XY), decomposition 42% → 89% (kicks + restarts) *(2026-11-30)*
 
 ### Milestone 3 — final submission (Week 13, Nov 30 – Dec 6)
 
 - [x] `benchmark_analysis.speedup_table()` *(done 2026-11-09)*
 - [x] `benchmark_analysis.time_to_answer()` — the `evaluation.tex` form, t_run · ⌈ln 0.01 / ln(1 − p_succ)⌉ over seeds, each platform at its fastest setting; no solver changes needed *(2026-11-26)*
   - [ ] *(optional)* first-hit times reported by the solvers, for early stopping in time-to-answer runs
-- [x] Evaluation pipeline, `run.bat` option P / `python/evaluate.py`: the proposal's timing method (2 warm-ups, median of 10, IQR), time to answer for C, AVX2 and CUDA v1/v2 with calibrated temperatures and exact or best-known references, peak memory for every solver, Nsight Compute bandwidth and occupancy, large problems with k = 3, 5, 8; see `docs/modules/evaluation.md` *(2026-11-30)*
+- [x] Evaluation pipeline, `./run.sh` (WSL) or `run.bat` option P / `python/evaluate.py`: the proposal's timing method (2 warm-ups, median of 10, IQR), time to answer for C, AVX2 and CUDA v1/v2 with calibrated temperatures and exact or best-known references, peak memory for every solver, Nsight Compute bandwidth and occupancy, large problems with k = 3, 5, 8; see `docs/modules/evaluation.md` *(2026-11-30)*
 - [x] `literature_crosscheck()` wired to a real `collect_validation_list()` — works from the cached ClinicalTrials.gov file; now matches whole words, so "Rivastigmine 9.5 mg/24 h" counts (`tests/test_literature_crosscheck.py`) *(2026-11-26)*
-- [ ] `report.ipynb` — the sequential-vs-parallel narrative, figures F2–F5, tables T1–T2 (`evaluation.tex`) — figures, timing and correctness sections done (`python/visualize.py`); parallel-algorithms discussion, time-to-answer table, `exact_cuda` check, T7 cell and literature section added *(2026-11-26)*; F5 (SA time to answer on three platforms) waits on CUDA SA
-- [ ] GitHub submission: source, build/benchmark scripts, parallel-algorithm discussion, timing results
-- [ ] *(optional)* conference-paper writeup
+- [x] `report.ipynb` — the sequential-vs-parallel narrative, figures F2–F5, tables T1–T2 (`evaluation.tex`) — figures, timing and correctness sections done (`python/visualize.py`); parallel-algorithms discussion, time-to-answer table, `exact_cuda` check, T7 cell and literature section added *(2026-11-26)*; F5 cell (SA time to answer on scalar / CUDA v1 / CUDA v2, with Wilson intervals) and the all-modules summary cell added *(2026-11-30)*
+- [ ] GitHub submission: source, build/benchmark scripts, parallel-algorithm discussion, timing results — all present in the repo (`README.md` → `docs/overview.md`, `docs/modules/*`, `data/*_report.md`); remaining: tag a release and commit the latest runs
+- [ ] *(optional)* conference-paper writeup — `docs/paper/02_publication_manuscript/` (IEEE, `main.tex` + `preamble/` + `sections/` (Results split into `sections/results/`), compiles, 12 pages: must be cut to 6–8). That folder is on the `QA-validation` branch only; this combined version leaves the paper out. Also ready to cite: the decomposition ablation with exact windows (`python/qaoa_ablation_study.py`, `ModuleConfig.qaoa_inner`) and GPU energy
+  - [x] 95% Wilson intervals on every success rate: `stats_util.wilson()`, in `benchmark_analysis.time_to_answer()` (`p_lo`, `p_hi`, `t_answer_lo`, `t_answer_hi`), the decomposition, λ, ablation, GPU-SA and summary reports, and the paper *(2026-11-30)*
+  - [x] All-modules-vs-exact-CPU table at λ = 2 with measured scaling in n and k (`python/summary_study.py`, `data/summary_report.md`, figure `70_scaling`) *(2026-11-30)*
+  - [x] Pipeline diagram (TikZ), AVX2 `ymm` listing, AVX2 speedup figure (`python/plot_avx2.py`, `43_avx2_speedup`), dataset definitions ("no PK genes" = 65 CYP/UGT/ABC/SLC/ALB/FMO5 genes removed) *(2026-11-30)*
+  - [ ] Extended study: 20 SA seeds, n up to 256, real k = 2–7, XY variants (`summary_study.py --extended`) — **running**; then add its table to the paper
+  - [x] Confirmed from the full texts (`docs/refs/`) that Wu et al. 2023 (CSBJ) and Funari et al. 2025 (Biotechnol. Rep.) rank single drugs only; bib entries completed *(2026-11-30)*
+  - [x] XY mixer + decomposition search results in the paper (`data/qaoa_improvements_report.md`, figure `54`) *(2026-11-30)*
+  - [ ] Nsight results; acknowledgment
 
 ## Out of scope this term
 

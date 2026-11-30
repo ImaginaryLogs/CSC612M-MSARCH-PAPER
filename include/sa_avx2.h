@@ -1,6 +1,6 @@
 /*
  * sa_avx2.h -- simulated annealing for the AD drug-combination problem, with the hot
- * loop written in AVX2 assembly (src/asm/sa_avx2.asm, NASM). Windows x64 only.
+ * loop written in AVX2 assembly (src/asm/sa_avx2.asm, NASM). x86-64 Linux and Windows.
  *
  * Same problem, same settings, same random numbers and the same float arithmetic in the
  * same order as sa_scalar.c, so for a given seed the two make identical accept/reject

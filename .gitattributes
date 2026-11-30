@@ -2,3 +2,10 @@
 * text=auto
 # cmd.exe can misread labels in batch files with LF-only line endings
 *.bat text eol=crlf
+# Bash cannot run a script with CRLF endings, so WSL needs these LF even on a Windows checkout
+*.sh text eol=lf
+# data/frozen/manifest.json records the SHA-256 of each raw data file as it was fetched (some
+# on Windows, with CRLF endings), so Git stores and checks these out byte for byte
+data/raw/** -text
+# the gene-id cache has no checksum and every real-data run rewrites it, so it stays normal text
+data/raw/gene_ids_cache.json text=auto

@@ -4,8 +4,9 @@
  *
  * src/sa_scalar.c and src/sa_avx2.c are compiled with src/sa_mem_hooks.h force-included
  * (see CMakeLists.txt), which sends their malloc, calloc, free, _aligned_malloc and
- * _aligned_free through here. The sources themselves are unchanged. The counters are per
- * thread: reset them, solve on the same thread, then read the peak.
+ * _aligned_free (outside Windows, posix_memalign) through here, without any code for it
+ * in those sources. The counters are per thread: reset them, solve on the same thread,
+ * then read the peak.
  *
  * What is counted: the bytes those allocations ask for. Not counted: the stack (the scalar
  * Model keeps its 16 KB L table there; the AVX2 one allocates it), the caller's w and P,
@@ -33,6 +34,8 @@ void *sa_mem_calloc(size_t count, size_t size);
 void sa_mem_free(void *pointer);
 void *sa_mem_aligned_malloc(size_t size, size_t alignment); /* alignment: a power of two */
 void sa_mem_aligned_free(void *pointer);
+/* posix_memalign()'s contract (0, or ENOMEM); free the result with sa_mem_free(). */
+int sa_mem_posix_memalign(void **memptr, size_t alignment, size_t size);
 
 #ifdef __cplusplus
 }

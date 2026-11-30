@@ -30,11 +30,15 @@
  * against the CPU's (same decisions, so the same answer).
  */
 #include "sa_cuda.hpp"
-#ifdef SA_BENCH_HAVE_AVX2 /* Windows x64 only, like the AVX2 backend */
+#ifdef SA_BENCH_HAVE_AVX2
 #include "sa_avx2.h"
+#endif
+#ifdef _WIN32
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <sched.h> /* sched_setaffinity (g++ defines _GNU_SOURCE) */
 #endif
 
 #include <algorithm>
@@ -222,17 +226,18 @@ static int run_single(const std::string &backend, int n, int k, int chains, int 
         return 1;
     }
     /* Global memory the g updates read and write: two rows of lambda*P per accepted swap,
-       and in v1 also g itself (v2 keeps g in shared memory). */
+       and g itself when it is in global memory (v1 always; v2 only for a very large n). */
     const double row_bytes = 4.0 * ((n + 3) / 4 * 4);
-    const double update_bytes = (double)r.accepts * row_bytes * (backend == "v1" ? 4 : 2);
+    const double update_bytes = (double)r.accepts * row_bytes * (stats.g_in_shared ? 2 : 4);
     printf("single backend=%s n=%d k=%d chains=%d sweeps=%d proposals=%lld accepts=%lld "
            "accept_rate=%.4f kernel_s=%.6f wall_s=%.6f msteps_per_s_kernel=%.1f "
            "update_global_gb_per_s=%.1f launches=%d blocks=%d chains_per_block=%d "
-           "shared_bytes_per_block=%zu\n",
+           "shared_bytes_per_block=%zu g_in_shared=%d\n",
            backend.c_str(), n, k, chains, s.sweeps, r.proposals, r.accepts,
            (double)r.accepts / (double)r.proposals, stats.t_kernel, wall,
            (double)r.proposals / stats.t_kernel / 1e6, update_bytes / stats.t_kernel / 1e9,
-           stats.launches, stats.blocks, stats.chains_per_block, stats.shared_bytes_per_block);
+           stats.launches, stats.blocks, stats.chains_per_block, stats.shared_bytes_per_block,
+           (int)stats.g_in_shared);
     return 0;
 }
 
@@ -369,11 +374,19 @@ static int run(int argc, char **argv)
         return decisions ? run_decisions(size_list[0], k, chain_list[0], sweeps_option)
                          : run_single(single, size_list[0], k, chain_list[0], sweeps_option, launch_steps);
     }
-#ifdef SA_BENCH_HAVE_AVX2
-    /* Keep the CPU timings on one fast core (the first logical processor is a P-core on
-       the hybrid CPUs this was measured on). */
+    /* Keep the CPU timings on one core: logical processor 0, a P-core on the hybrid CPUs
+       this was measured on under Windows. (Under WSL it is a virtual CPU, and Windows
+       decides which core runs it.) */
+#ifdef _WIN32
     SetThreadAffinityMask(GetCurrentThread(), 1);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+#else
+    cpu_set_t one;
+    CPU_ZERO(&one);
+    CPU_SET(0, &one);
+    sched_setaffinity(0, sizeof one, &one);
+#endif
+#ifdef SA_BENCH_HAVE_AVX2
     const bool have_avx2 = sa_avx2_supported() != 0;
 #else
     const bool have_avx2 = false;

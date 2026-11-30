@@ -9,6 +9,7 @@ import json
 import math
 import os
 import platform
+import shutil
 import subprocess
 import sys
 import time
@@ -215,10 +216,47 @@ def sweeps_for(n: int, proposals_per_chain: int) -> int:
 
 def _command(args: list[str]) -> str:
     try:
-        return subprocess.run(args, capture_output=True, text=True, timeout=60,
-                              cwd=REPO_ROOT).stdout.strip()
+        return subprocess.run(args, capture_output=True, encoding="utf-8", errors="replace",
+                              timeout=60, cwd=REPO_ROOT).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return ""
+
+
+def in_wsl() -> bool:
+    """!@brief True on Linux running inside the Windows Subsystem for Linux."""
+    return sys.platform.startswith("linux") and "microsoft" in platform.release().lower()
+
+
+def _git() -> str:
+    """!@brief git, or, in WSL on a checkout on a Windows drive, Windows' git.exe: it
+       understands that checkout's line-ending settings and a worktree's Windows paths."""
+    if in_wsl() and str(REPO_ROOT).startswith("/mnt/") and shutil.which("git.exe"):
+        return "git.exe"
+    return "git"
+
+
+def _power_plan(program: str) -> str:
+    """!@brief The name of Windows' active power plan, from `program` (powercfg)."""
+    plan = _command([program, "/getactivescheme"])
+    return plan.split("(", 1)[1].rstrip(")") if "(" in plan else plan
+
+
+def _linux_machine() -> dict:
+    """!@brief The CPU's name from /proc/cpuinfo; in WSL also Windows' power plan, which
+       still sets the CPU's clocks."""
+    info = {}
+    try:
+        for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
+            if line.startswith("model name"):
+                info["cpu"] = line.split(":", 1)[1].strip()
+                break
+    except OSError:
+        pass
+    if in_wsl():
+        info["wsl"] = True
+        if shutil.which("powercfg.exe"):
+            info["cpu_power_plan"] = _power_plan("powercfg.exe")
+    return info
 
 
 def gpu_state() -> dict[str, str]:
@@ -235,8 +273,10 @@ def machine_info() -> dict:
     """!@brief The hardware and settings a timing run depends on."""
     info = {"os": platform.platform(), "python": sys.version.split()[0],
             "cpu": platform.processor(), "logical_cpus": os.cpu_count(), "gpu": gpu_state(),
-            "git_commit": _command(["git", "rev-parse", "--short", "HEAD"]),
-            "uncommitted_changes": bool(_command(["git", "status", "--porcelain", "--untracked-files=no"]))}
+            "git_commit": _command([_git(), "rev-parse", "--short", "HEAD"]),
+            "uncommitted_changes": bool(_command([_git(), "status", "--porcelain", "--untracked-files=no"]))}
+    if sys.platform.startswith("linux"):
+        info.update(_linux_machine())
     if sys.platform == "win32":
         cpu = _command(["powershell", "-NoProfile", "-Command",
                         "Get-CimInstance Win32_Processor | Select-Object -First 1 Name,MaxClockSpeed,"
@@ -247,8 +287,7 @@ def machine_info() -> dict:
                         cpu_current_mhz=data["CurrentClockSpeed"])
         except (ValueError, KeyError):
             pass
-        plan = _command(["powercfg", "/getactivescheme"])
-        info["cpu_power_plan"] = plan.split("(", 1)[1].rstrip(")") if "(" in plan else plan
+        info["cpu_power_plan"] = _power_plan("powercfg")
     return info
 
 
@@ -270,8 +309,14 @@ def pin_timing_thread() -> tuple[str, tuple | None]:
            at a raised priority, as sa_cuda_bench does, so CPU timings don't hop cores.
     @return What was done, for the report, and what restore_thread() needs to undo it.
     """
+    if sys.platform.startswith("linux"):
+        allowed = os.sched_getaffinity(0)  # 0: this thread
+        cpu = min(allowed)
+        os.sched_setaffinity(0, {cpu})
+        virtual = " (a WSL virtual CPU; Windows decides which core runs it)" if in_wsl() else ""
+        return f"Timing thread pinned to logical CPU {cpu}{virtual}, priority unchanged", ("linux", allowed)
     if sys.platform != "win32":
-        return "Timing thread not pinned (Windows only)", None
+        return "Timing thread not pinned (Linux and Windows only)", None
     kernel32 = _kernel32()
     thread = kernel32.GetCurrentThread()
     priority = kernel32.GetThreadPriority(thread)
@@ -285,6 +330,9 @@ def pin_timing_thread() -> tuple[str, tuple | None]:
 def restore_thread(saved: tuple | None) -> None:
     """!@brief Undoes pin_timing_thread()."""
     if saved is None:
+        return
+    if saved[0] == "linux":
+        os.sched_setaffinity(0, saved[1])
         return
     previous, priority = saved
     kernel32 = _kernel32()
@@ -320,6 +368,12 @@ def process_peak_bytes() -> dict[str, int]:
         if not psapi.GetProcessMemoryInfo(kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
             raise ctypes.WinError(ctypes.get_last_error())
         return {"working_set": counters.PeakWorkingSetSize, "commit": counters.PeakPagefileUsage}
+    if sys.platform.startswith("linux"):
+        # VmHWM, not getrusage()'s ru_maxrss: Linux keeps ru_maxrss across exec, so a
+        # fresh worker would start with its parent's peak.
+        for line in Path("/proc/self/status").read_text(encoding="utf-8").splitlines():
+            if line.startswith("VmHWM:"):
+                return {"working_set": int(line.split()[1]) * 1024, "commit": 0}
     import resource
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
     return {"working_set": peak, "commit": 0}

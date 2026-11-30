@@ -1,11 +1,13 @@
 /*
  * sa_avx2_test.c -- standalone checks for the AVX2 simulated annealing
  * (src/sa_avx2.c + src/asm/sa_avx2.asm). No Python needed. Built and registered with
- * ctest by CMakeLists.txt; by hand on Windows with MinGW:
+ * ctest by CMakeLists.txt; by hand on Linux:
  *
- *   nasm -f win64 src/asm/sa_avx2.asm -o sa_avx2.obj
- *   gcc -std=c99 -O2 -fno-tree-vectorize -Wall -Wextra -pedantic -Iinclude ^
- *       src/sa_scalar.c src/sa_avx2.c sa_avx2.obj tests/sa_avx2_test.c -o sa_avx2_test
+ *   nasm -f elf64 src/asm/sa_avx2.asm -o sa_avx2.o
+ *   gcc -std=c99 -O2 -fno-tree-vectorize -Wall -Wextra -pedantic -Iinclude \
+ *       src/sa_scalar.c src/sa_avx2.c sa_avx2.o tests/sa_avx2_test.c -o sa_avx2_test -lm
+ *
+ * (On Windows, assemble with -f win64.)
  *
  * The kernels are checked bit for bit against plain C, and the whole solver is checked
  * decision for decision against sa_scalar.c (paper test T7): same trace, same best
@@ -13,7 +15,6 @@
  */
 #include "sa_avx2.h"
 
-#include <malloc.h> /* _aligned_malloc, _aligned_free */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -97,14 +98,23 @@ static double brute_force_best(int n, int k, double lambda, const float *w, cons
     return best;
 }
 
-/* 32-byte aligned memory, as the kernels need. */
+/* 32-byte aligned memory, as the kernels need, without platform calls: over-allocate and
+   keep the raw pointer just before the aligned block. */
 static void *alloc32(size_t bytes)
 {
-    return _aligned_malloc(bytes > 0 ? bytes : 32, 32);
+    unsigned char *raw = malloc(bytes + 32 + sizeof(void *));
+    if (raw == NULL) {
+        return NULL;
+    }
+    uintptr_t aligned = ((uintptr_t)(raw + sizeof(void *)) + 31u) & ~(uintptr_t)31u;
+    ((void **)aligned)[-1] = raw;
+    return (void *)aligned;
 }
 static void free32(void *p)
 {
-    _aligned_free(p);
+    if (p != NULL) {
+        free(((void **)p)[-1]);
+    }
 }
 
 static SaSettings default_settings(void)

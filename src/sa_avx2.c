@@ -12,15 +12,17 @@
  *
  * so for the same seed the two backends should make identical accept/reject decisions.
  *
- * Windows x64 only
+ * Linux x86-64 and Windows x64, like the assembly it drives.
  */
-#ifndef _WIN32
-#error "the AVX2 backend is Windows-only"
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200112L /* posix_memalign */
 #endif
 
 #include "sa_avx2.h"
 
-#include <malloc.h>
+#ifdef _WIN32
+#include <malloc.h> /* _aligned_malloc */
+#endif
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -55,9 +57,25 @@ SA_LAYOUT_CHECK(chain_id, 108);
 SA_LAYOUT_CHECK(energy, 112);
 SA_LAYOUT_CHECK(best_energy, 116);
 
+/* 32-byte aligned memory (never a zero-byte request), freed with free_aligned(). */
 static void *alloc_aligned(size_t bytes)
 {
-    return _aligned_malloc(bytes > 0 ? bytes : ALIGNMENT, ALIGNMENT);
+    const size_t size = bytes > 0 ? bytes : ALIGNMENT;
+#ifdef _WIN32
+    return _aligned_malloc(size, ALIGNMENT);
+#else
+    void *p = NULL;
+    return posix_memalign(&p, ALIGNMENT, size) == 0 ? p : NULL;
+#endif
+}
+
+static void free_aligned(void *p)
+{
+#ifdef _WIN32
+    _aligned_free(p);
+#else
+    free(p);
+#endif
 }
 
 typedef struct {
@@ -73,9 +91,9 @@ typedef struct {
 
 static void model_destroy(Model *m)
 {
-    _aligned_free(m->w);
-    _aligned_free(m->lam_p);
-    _aligned_free(m->neg_ln_u);
+    free_aligned(m->w);
+    free_aligned(m->lam_p);
+    free_aligned(m->neg_ln_u);
     free(m->temps);
     memset(m, 0, sizeof *m);
 }
@@ -172,7 +190,7 @@ typedef struct {
 
 static void chain_buffers_destroy(ChainBuffers *b)
 {
-    _aligned_free(b->g);
+    free_aligned(b->g);
     free(b->order);
     free(b->best_team);
     memset(b, 0, sizeof *b);

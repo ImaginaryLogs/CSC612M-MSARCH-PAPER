@@ -1,0 +1,93 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "SILDENAFIL CITRATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "PDE5A"
+              }
+            }
+          ]
+        },
+        {
+          "name": "SILDENAFIL",
+          "interactions": [
+            {
+              "gene": {
+                "name": "SLCO2B1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "ACE"
+              }
+            },
+            {
+              "gene": {
+                "name": "NOS3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PDE6H"
+              }
+            },
+            {
+              "gene": {
+                "name": "PDE6G"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCC5"
+              }
+            },
+            {
+              "gene": {
+                "name": "PDE6C"
+              }
+            },
+            {
+              "gene": {
+                "name": "VEGFA"
+              }
+            },
+            {
+              "gene": {
+                "name": "ARG1"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLCO1B1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GNB3"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLCO1B3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PDE5A"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

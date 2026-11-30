@@ -3,7 +3,7 @@
        1-3, recorded runs), as one self-contained HTML file with plotly.js embedded, so it
        opens offline. Hover for details; click legend entries to hide or show a series.
 
-           uv run python/visualize_html.py [--dataset no_pk_genes] [--k 3] [--out docs/figures/dashboard.html]
+           ./run.sh --py python/visualize_html.py [--dataset no_pk_genes] [--k 3] [--out docs/figures/dashboard.html]
 
 @see docs/modules/visualization.md
 """

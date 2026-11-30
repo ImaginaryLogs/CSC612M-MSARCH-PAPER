@@ -8,6 +8,7 @@
 #include <cudaq.h>
 
 #include <algorithm>
+#include <cmath>
 #include <chrono>
 #include <stdexcept>
 
@@ -28,6 +29,48 @@ QaoaSolver::QaoaSolver(std::unique_ptr<Ansatz> ansatz, std::unique_ptr<AngleOpti
     if (config_.shots < 1) throw std::invalid_argument("shots must be >= 1");
 }
 
+/// The "exact" inner solver (QaoaConfig::inner): every pattern with exactly target_ones
+/// ones, in lexicographic order of the chosen positions; the first lowest energy wins.
+/// C(m, k) patterns, so meant for decomposition windows (m <= 26).
+static SolveReport solve_exact(const Qubo& qubo, SolveReport r) {
+    const auto t0 = std::chrono::steady_clock::now();
+    const int n = qubo.n;
+    const int k = qubo.target_ones;
+    Decoded& d = r.decoded;
+    if (k < 0 || k > n) return r;  // nothing valid: found stays false
+    std::vector<int> pos(k);
+    for (int i = 0; i < k; ++i) pos[i] = i;
+    std::vector<uint8_t> x(n);
+    std::size_t valid = 0;
+    while (true) {
+        std::fill(x.begin(), x.end(), 0);
+        for (int i : pos) x[i] = 1;
+        const double e = qubo.energy(x);
+        ++valid;
+        if (!d.found || e < d.energy - 1e-12) {
+            d.found = true;
+            d.energy = e;
+            d.bits = x;
+            d.ties = 0;
+        } else if (std::abs(e - d.energy) <= 1e-12) {
+            ++d.ties;
+        }
+        int i = k - 1;  // next combination
+        while (i >= 0 && pos[i] == n - k + i) --i;
+        if (i < 0) break;
+        ++pos[i];
+        for (int j = i + 1; j < k; ++j) pos[j] = pos[j - 1] + 1;
+    }
+    for (int i = 0; i < n; ++i)
+        if (d.bits[i]) d.selection.push_back(qubo.var_map[i]);
+    std::sort(d.selection.begin(), d.selection.end());
+    d.stats.distinct = valid;  // patterns examined; no shots were drawn
+    d.stats.mean_valid_energy = d.energy;
+    r.expectation = d.energy;
+    r.t_sample = seconds_since(t0);
+    return r;
+}
+
 SolveReport QaoaSolver::solve(const Qubo& qubo) const {
     if (qubo.n < 1) throw std::invalid_argument("QAOA needs at least one free variable");
     if (qubo.n > config_.max_qubits)
@@ -37,9 +80,11 @@ SolveReport QaoaSolver::solve(const Qubo& qubo) const {
                                     "Sub-QUBO decomposition");
     SolveReport r;
     r.qubits = qubo.n;
+    if (config_.inner == "exact") return solve_exact(qubo, std::move(r));
 
     // 1. encode the circuit's problem
     const IsingModel model = IsingModel::from_qubo(qubo);
+    ansatz_->set_weight(qubo.target_ones);  // used by constraint-preserving circuits (XY mixer)
     ansatz_->bind(model);
     r.two_qubit_gates_per_layer = ansatz_->two_qubit_gates_per_layer();
 
@@ -89,10 +134,12 @@ SolveReport QaoaSolver::solve(const Qubo& qubo) const {
 std::unique_ptr<QaoaSolver> make_solver(const QaoaConfig& config) {
     std::unique_ptr<Ansatz> ansatz;
     if (config.ansatz == "standard") ansatz = std::make_unique<StandardQaoa>();
-    else throw std::invalid_argument("unknown ansatz '" + config.ansatz + "' (have: standard)");
-    return std::make_unique<QaoaSolver>(std::move(ansatz),
-                                        std::make_unique<InterpCobyla>(config.optimizer),
-                                        Decoder{}, config);
+    else if (config.ansatz == "xy") ansatz = std::make_unique<XYMixerQaoa>();
+    else throw std::invalid_argument("unknown ansatz '" + config.ansatz + "' (have: standard, xy)");
+    InterpCobylaSettings opt = config.optimizer;
+    opt.beta_max = ansatz->beta_max();
+    return std::make_unique<QaoaSolver>(std::move(ansatz), std::make_unique<InterpCobyla>(opt), Decoder{},
+                                        config);
 }
 
 }  // namespace qaoa

@@ -35,6 +35,10 @@ struct SaCudaOptions {
     /// v2 only: warps (chains) per thread block; fewer are used when their shared memory
     /// does not fit. 0 = the default, 4.
     int v2_chains_per_block = 0;
+    /// v2 only: keep each chain's g in global memory even when it fits in shared memory.
+    /// v2 does this by itself for an n too large for shared memory; the tests force it to
+    /// check that path at small n.
+    bool v2_g_in_global = false;
 };
 
 /// What a run did on the GPU.
@@ -46,6 +50,7 @@ struct SaCudaStats {
     int blocks = 0;         ///< thread blocks per launch (v1: 32 threads each)
     int chains_per_block = 0;        ///< v2: warps per block
     size_t shared_bytes_per_block = 0; ///< v2: dynamic shared memory per block
+    bool g_in_shared = false;        ///< v2: whether the chains' g sat in shared memory
     // Peak memory of the solve (shared memory, which is on-chip, is not included).
     size_t device_bytes = 0;         ///< most GPU memory asked for at once (cudaMalloc)
     /// How much the driver's free GPU memory fell from before the first allocation to
@@ -69,16 +74,17 @@ SaStatus sa_cuda_solve(const SaProblem *problem, const SaSettings *settings, SaR
 /**
  * @brief Same contract as sa_cuda_solve(), run with one warp per chain (v2). Each chain's
  *        g and team live in the block's shared memory, and the 32 lanes update g together.
- * @throws std::invalid_argument when n is larger than sa_cuda_v2_max_n(): one chain's
- *         state would not fit in a block's shared memory.
+ *        When g does not fit there, it stays in global memory (stats->g_in_shared).
+ * @throws std::invalid_argument when n is larger than sa_cuda_v2_max_n(): even one chain's
+ *         team would not fit in a block's shared memory.
  * @throws std::runtime_error on a CUDA error, including when there is no CUDA device.
  */
 SaStatus sa_cuda_v2_solve(const SaProblem *problem, const SaSettings *settings, SaResult *result,
                           uint8_t *trace, const SaCudaOptions *options = nullptr,
                           SaCudaStats *stats = nullptr);
 
-/// The largest n that v2 can run on this GPU (one chain's state in one block's shared
-/// memory), or 0 when there is no CUDA device.
+/// The largest n that v2 can run on this GPU (one chain's team in one block's shared
+/// memory; its g too, up to about a third of that n), or 0 when there is no CUDA device.
 int sa_cuda_v2_max_n();
 
 /// The CUDA device the annealers use, or "" when there is none.

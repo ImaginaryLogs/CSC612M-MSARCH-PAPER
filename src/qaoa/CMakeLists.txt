@@ -1,9 +1,11 @@
 # Separate build for the CUDA-Q ("qaoa") module: it must be compiled by nvq++, which the
 # main GCC/NASM build (../../CMakeLists.txt) does not use, so this is its own CMake project
 # rather than an add_subdirectory(). Driven by scripts/build_native.sh; by hand:
-#   cmake -S src/qaoa -B build-cudaq -DCMAKE_CXX_COMPILER=nvq++ -DPython_EXECUTABLE=.venv/bin/python
-#   cmake --build build-cudaq
-# See docs/setup/cuda-q.md for installing nvq++.
+#   cmake -S src/qaoa -B build-cudaq -DCMAKE_CXX_COMPILER=nvq++ -DPython_EXECUTABLE=<venv>/bin/python3
+#   cmake --build build-cudaq --parallel 1
+# By hand it needs paths without spaces (nvq++ splits them; build_native.sh works around
+# this), and one job at a time (nvq++ writes each object into the build folder first, so
+# parallel jobs take each other's). See docs/setup/cuda-q.md for installing nvq++.
 cmake_minimum_required(VERSION 3.22)
 project(ad_combo_cudaq LANGUAGES CXX)
 

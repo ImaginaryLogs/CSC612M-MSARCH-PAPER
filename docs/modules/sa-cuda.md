@@ -17,7 +17,9 @@ For the same seed, both make **exactly the same accept/reject decisions** as the
 | `tests/sa_cuda_test.cpp` | Standalone test (`ctest`): every GPU kernel against `scalar` and `avx2`, and v2 against v1 |
 | `tests/test_cuda_sa.py` | The same through Python, plus errors, timings and the pipeline |
 | `bench/sa_cuda_bench.cpp` | v1 against v2 and the CPU annealers over a range of chain counts; `--single` and `--decisions` for profiling |
-| `scripts/profile_cuda.ps1` | Runs Nsight Systems or Nsight Compute over the sizes in [Profiling](#profiling) |
+| `scripts/profile_cuda.sh` (Linux, WSL), `scripts/profile_cuda.ps1` (Windows) | Run Nsight Systems or Nsight Compute over the sizes in [Profiling](#profiling) |
+| `python/nsight_summary.py` | Tables the Linux script's Nsight Compute reports, with the top warp stall reasons |
+| `python/bench_cuda_sa.py`, `python/gpu_energy.py` | Throughput, time-to-answer and [GPU energy](#gpu-energy-and-an-earlier-study) study |
 
 ## What "deterministic mode" means here
 
@@ -66,7 +68,8 @@ The proposal's `sa_v2`: 32 threads share one chain, 4 chains per 128-thread bloc
 
 **How it is built**
 
-- **Shared memory:** each chain's `g` (floats) and team order (16-bit drug numbers), about 6 bytes per drug. At n = 2,048 that is 12 KB per chain, so 4 chains fill the default 48 KB per block exactly. For larger n the kernel opts into up to 99 KB per block (this GPU) and puts fewer chains in a block. One chain per block fits **n ≤ 16,896**. A larger n raises `ValueError` and points to `cuda`.
+- **Shared memory:** each chain's `g` (floats) and team order (16-bit drug numbers), about 6 bytes per drug. At n = 2,048 that is 12 KB per chain, so 4 chains fill the default 48 KB per block exactly. For larger n the kernel opts into up to 99 KB per block (this GPU) and puts fewer chains in a block. One chain per block fits **n ≤ 16,896**.
+- **Above that, `g` stays in global memory** and only the team stays in shared memory, which works up to **n = 50,688** on this GPU. A larger n raises `ValueError` and points to `cuda`. The annealing kernel is compiled once for each case. `extra["g_in_shared"]` says which one ran. Its speed above 16,896 has not been measured.
 - **Warp-wide update:** lane l takes the 4-drug groups l, l + 32, … of rows `lambda*P[j]` and `lambda*P[i]`. Each iteration, the warp's loads cover contiguous 512-byte blocks (coalesced), and each lane has 8 groups in flight.
 - **Also shared by the warp:** the starting `g` and its rebuild every 1000 accepts, saving the best team, and saving and loading the chain between launches. The initial shuffle is sequential and runs on lane 0.
 
@@ -84,6 +87,24 @@ The proposal's `sa_v2`: 32 threads share one chain, 4 chains per 128-thread bloc
 | Update unroll | ×8 | ×1, ×2, ×4: at n = 2,048 and 4,096 chains, ×8 gave 541–555, ×1 515–522 and ×4 460–471 (two rounds of 5 runs each). At n = 256 the differences were within run-to-run noise |
 | Chains per block | 4 (the proposal's) | No setting wins everywhere. At n = 256, 1 chain per block was 40–55% faster at 4,096–16,384 chains. At n = 2,048, 4 per block was 25–30% faster than 1 at 512 chains. At n = 64, 128, 384, 512, 768 and 1,024 the two were within about 10%. The cause has not been profiled; `sa_cuda_bench --per-block` repeats the comparison |
 
+## Building in WSL (Linux)
+
+`./run.sh --build` (which runs `scripts/build_native.sh`) configures CMake with Ninja into `build-linux/`. For the CUDA compiler it takes the first `nvcc` that can compile for this GPU itself (`CUDACXX` first, then every installed one, newest first). With only an older `nvcc`, it builds PTX for `compute_80` at most, which the driver compiles for the GPU when it runs. On Ubuntu 26.04, CUDA 13.1 comes from the Ubuntu archive (`cuda-compiler-13-1`, `cuda-cudart-dev-13-1`). WSL uses the Windows NVIDIA driver: don't install a Linux GPU driver inside it.
+
+```sh
+./run.sh --build
+build-linux/Release/sa_cuda_test
+build-linux/Release/sa_cuda_bench      # --quick, --n, --chains, --lane0, --per-block, --csv
+./run.sh --synthetic 2048 --platforms avx2 cuda cuda_v2 --k 5 --chains 4096 --sweeps 20 --t0 2.0 --t1 0.02
+```
+
+Tested in WSL on 2026-11-30 (Ubuntu 26.04, RTX 5070 Ti, driver 610.88; GCC 15.2, CMake 4.2.3, NASM 3.01, CUDA 13.1.1):
+
+- `./run.sh --pipeline quick` passed every stage except the GPU counters, which it skips when there are no Nsight reports. ctest passed 4 of 4. pytest had 143 passes and 9 skips without CUDA-Q, and 172 passes and 7 skips with it.
+- On all six large problems, `scalar`, `avx2`, `cuda` and `cuda_v2` agreed.
+- The older-compiler path (Ubuntu's CUDA 12.4, PTX for `compute_80`) built `sa_cuda_test`, which passed.
+- For `qaoa` in WSL, see [`../setup/cuda-q.md`](../setup/cuda-q.md).
+
 ## Building on Windows
 
 This machine has CUDA 13.2 and Visual Studio 2026 (MSVC 19.52).
@@ -98,7 +119,7 @@ build\Release\sa_cuda_bench.exe    & rem --quick, --n, --chains, --lane0, --per-
 .venv\Scripts\python.exe python\main.py --synthetic 2048 --platforms avx2 cuda cuda_v2 --k 5 --chains 4096 --sweeps 20 --t0 2.0 --t1 0.02
 ```
 
-(`--skip-cudaq` is only needed because `run.bat` also checks WSL for CUDA-Q, which the `qaoa` platform uses.) The Linux build path is unchanged; the SA kernels have only been run on Windows.
+(`--skip-cudaq` is only needed because `run.bat` also checks WSL for CUDA-Q, which the `qaoa` platform uses.)
 
 ## Testing
 
@@ -111,7 +132,8 @@ build\Release\sa_cuda_bench.exe    & rem --quick, --n, --chains, --lane0, --per-
 - **v2 chains per block** (1, 2, 3, 4, 5, 8, 32) and **launch splitting** (caps from 1 to 10⁶ proposals) change nothing.
 - **Long runs** with many refreshes stay identical, and zero-energy (sideways) moves are all accepted even at a denormal temperature.
 - **Edge cases:** k = 0, k = n and n = 0 give the same results; every bad input gets the same status as `scalar`; v2 refuses an n above its limit.
-- **By hand** (too large for `ctest`, the matrix is 1.1 GB): at n = 16,896, v2's largest size (one chain per block, all 99 KB), v2 matched `scalar` decision for decision.
+- **v2 with `g` in global memory**, forced at sizes where it would fit in shared memory (`SaCudaOptions::v2_g_in_global`): 28 runs match `scalar` (7 problems up to n = 2,500, including long hot ones, × both v2 kernels × two launch sizes).
+- **By hand** (too large for `ctest`, each matrix is over 1 GB): at n = 16,896, the largest n with `g` in shared memory (one chain per block, all 99 KB), v2 matched `scalar` decision for decision. At n = 17,000, where `g` has to stay in global memory, it matched all 34,000 decisions of 2 chains over one sweep.
 - **Deliberate bugs:** 11 planted in v1's first version and 13 in v2 were all caught, and the unchanged kernels pass. The v2 bugs were: the wrong accepted lane, a pass crossing a sweep, the wrong broadcast lane, skipped steps not counted, a wrong step on lane 0, a wrong row in the unrolled update, a short update tail, a short best-team copy, unsaved `g`, an unsaved team order, an unsaved refresh counter, a refresh that skips the energy, and a short starting shuffle. The wrong-row bug runs only above n = 896; only the n = 1,023 boundary size caught it.
 
 ## Results
@@ -190,6 +212,17 @@ powershell -ExecutionPolicy Bypass -File scripts\profile_cuda.ps1 -Tool nsys   #
 powershell -ExecutionPolicy Bypass -File scripts\profile_cuda.ps1 -Tool ncu    # Administrator PowerShell
 build\Release\sa_cuda_bench.exe --decisions --n 2048 --chains 4096
 ```
+
+In WSL or Linux, `scripts/profile_cuda.sh` makes the same runs and file names into `build-linux/profiles/`:
+
+```sh
+scripts/profile_cuda.sh nsys
+scripts/profile_cuda.sh ncu                  # needs access to the GPU performance counters
+scripts/profile_cuda.sh ncu --summary-only   # rebuild nsight_summary.md from saved reports
+scripts/profile_cuda.sh nsys --n 1024 --chains 1024   # one size of your own
+```
+
+It needs Nsight versions that know the GPU (the ones in Ubuntu's `nvidia-cuda-toolkit` are older than the RTX 50 series). In WSL, Windows' NVIDIA Control Panel (Developer settings) has to allow all users to read the counters. Profiling does not work in WSL on this PC yet (tried 2026-11-30 on one small size). Ubuntu's Nsight Systems 2023.4 ran the benchmark but could not write a report, because its importer is missing. Nsight Compute 2024.1 stopped with no access to the GPU counters. Ubuntu 26.04 also offers newer ones (`cuda-nsight-systems-13-1` and `cuda-nsight-compute-13-1`, about 290 MB and 340 MB to download), which have not been tried.
 
 (`-ExecutionPolicy Bypass` lets that one run use the script under Windows' default policy; it changes no saved setting.) Both need the `build\` that `run.bat` makes; the reports go to `build\profiles\`. The `ncu` run takes one launch early and one late in the run for v1 and v2 at n = 64, 256, 2,048 and 8,192 (lane 0 too at 64 and 256): 20 reports, in a few minutes.
 
@@ -336,11 +369,30 @@ What they say about the explanations above:
 - **Speculation can lose early.** At n = 256, lane 0 deciding was 1.4× as fast as speculation in the early launch, and 9× slower in the late one. Early on, most of a speculative pass is thrown away. Using lane 0 early and speculation later might beat both; this has not been tried.
 - **Late v2 launches mostly measure copying at large n.** Every launch copies each chain into shared memory and back: 134 MB per launch at n = 2,048 and 537 MB at 8,192. In these short late launches DRAM moved 118 and 529 MB, so their memory counters are left out here, and the late v2 speed ratios are lower bounds. In a normal 100 ms launch the same copies are only 1–5 GB/s.
 
+## GPU energy and an earlier study
+
+`python/bench_cuda_sa.py` measures annealing throughput, time to answer and energy for `scalar`, `avx2`, `cuda` and `cuda_v2`:
+
+```powershell
+.venv\Scripts\python.exe python\bench_cuda_sa.py --quick --out data\my_study
+```
+
+**Energy** (`python/gpu_energy.py`) samples `nvidia-smi`'s power reading every 20 ms while a setting runs back to back for at least 2 s, integrates it, and divides by the number of runs. It reports total energy and dynamic energy, which subtracts the idle power measured first. GeForce cards report power, not an energy counter, so figures for millisecond runs include overhead between runs. CPU energy is read only on Linux (RAPL). Dynamic energy needs an otherwise idle GPU: on this PC with other programs open, a quick run measured 53 W "idle".
+
+**The saved study** (`data/cuda_sa_report.md`, `cuda_sa_runs.jsonl`, `cuda_sa_energy.jsonl`, figures `60`–`61`) came with commit `dc5317d`. It was measured on an RTX 3050 Ti Laptop under Linux with an **earlier pair of CUDA kernels** (platforms `cuda` and `cuda_warp`), which the kernels described here replace. Its speed and energy figures are therefore not these kernels'. `cuda_warp` is still accepted as another name for `cuda_v2`. The script will not add new runs to those files; give it `--out`.
+
+The two pairs were compared on this PC on 2026-11-30:
+- Both made the same decisions as `scalar` (8 problems).
+- The kernels here were faster in all 26 timed cases: by whole call, v1 3.1–7.8× and v2 1.3–3.0×.
+- The earlier kernels ran each solve as one launch, which can pass Windows' GPU timeout.
+
+**Its time-to-answer table counts GPU kernel time, but the whole solve on the CPU.** Using the whole-call times saved in its own records, the CPU is ahead at n = 64 (0.39 ms against 0.47 ms), where the table has v2 ahead. v2 still wins at n = 128, by 4.2× instead of 5.0×. For CPU-against-GPU comparisons use the [evaluation pipeline](evaluation.md), which times whole calls on every platform.
+
 ## Limits and what is not done
 
 - The CPU comparison is **single-threaded**. No multi-core CPU backend exists, so these ratios do not say how the GPU compares with all 20 CPU threads.
 - `benchmark_analysis.speedup_table()` compares `t_kernel`. For the GPU platforms that is the GPU kernels only; host setup, allocation and copies are not in it (the whole call is `extra["t_solve_wall"]`). The CPU `t_kernel` includes their setup. With few chains or short runs, compare `t_solve_wall`.
-- v2 runs only up to n = 16,896 on this GPU (one chain's state per block's shared memory). v1 has no such limit.
+- v2 runs only up to n = 50,688 on this GPU (one chain's team per block's shared memory), and keeps `g` in global memory above 16,896. v1 has no such limit.
 - [Nsight Compute counters](#nsight-compute-counters) cover one launch each at n = 64, 256, 2,048 and 8,192. Nothing was profiled at n = 1,024 or 4,096, and the chains-per-block outliers are still unexplained.
 - The **integer** deterministic mode is not built.
 - In v1, a warp waits while any of its lanes runs the O(n) update (SIMT divergence), because each lane is a different chain. In v2 all 32 lanes work on the same chain.

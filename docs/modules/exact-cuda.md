@@ -26,4 +26,4 @@ Platform `exact_cuda`, extension `module_4_cuda` (`src/exact_cuda.cu` + `src/mod
 
 The double-precision sums cost the most here: GeForce cards run FP64 at 1/64 of FP32. They are kept on purpose, for bit-for-bit agreement with the oracle. A faster variant would score teams incrementally (Gray-code-style neighbour updates) or in float with a final double re-score. Neither is built.
 
-Build: `scripts/build_native.sh` builds it whenever CMake finds `nvcc` (`-DAD_BUILD_CUDA=OFF` skips it). `CMAKE_CUDA_ARCHITECTURES` defaults to `native`. On Windows, see "Building on Windows" in [`sa-cuda.md`](sa-cuda.md).
+Build: `scripts/build_native.sh` builds it whenever CMake finds `nvcc` (`-DAD_BUILD_CUDA=OFF` skips it). `CMAKE_CUDA_ARCHITECTURES` defaults to `native`. See "Building in WSL (Linux)" and "Building on Windows" in [`sa-cuda.md`](sa-cuda.md).

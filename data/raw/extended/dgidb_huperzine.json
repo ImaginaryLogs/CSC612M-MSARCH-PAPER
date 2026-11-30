@@ -1,0 +1,22 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "HUPERZINE A",
+          "interactions": [
+            {
+              "gene": {
+                "name": "ACHE"
+              }
+            }
+          ]
+        },
+        {
+          "name": "HUPERZINE B",
+          "interactions": []
+        }
+      ]
+    }
+  }
+}

@@ -205,3 +205,88 @@ def test_random_start_shows_what_qaoa_contributes():
 def test_bad_start_is_refused():
     with pytest.raises(ValueError, match="qaoa_start"):
         run_module(synthetic_instance(10, 3, seed=0), _config(qaoa_window=6, qaoa_start="best"))
+
+
+def test_exact_inner_ablation_reaches_window_optimum() -> None:
+    """!@brief qaoa_inner="exact": same decomposition, windows solved by enumeration (ablation)."""
+    inst = synthetic_instance(16, 4, seed=5)
+    res = run_module(inst, ModuleConfig(platform="qaoa", seed=1, qaoa_window=8, qaoa_start="random",
+                                        qaoa_inner="exact"))
+    assert res.extra["inner"] == "exact" and res.extra["n_evals"] == 0
+    assert len(res.best) == 4
+    assert res.e_solver <= res.extra["decomposition"]["start_energy"] + 1e-12  # never worse than the start
+    with pytest.raises(ValueError):
+        run_module(inst, ModuleConfig(platform="qaoa", qaoa_window=8, qaoa_inner="bogus"))
+
+
+# ---- XY mixer from a Dicke state ------------------------------------------------------
+
+@pytest.mark.parametrize("n,k", [(2, 1), (4, 2), (6, 3), (7, 4), (8, 1), (5, 0), (5, 5)])
+def test_dicke_state_is_uniform_over_weight_k(n: int, k: int) -> None:
+    """!@brief |D^n_k>: only weight-k strings, every one of them, in near-equal numbers."""
+    shots = 30000
+    counts = _native_module("qaoa").sample_dicke(n, k, shots, 3)
+    assert all(b.count("1") == k for b in counts)
+    assert len(counts) == math.comb(n, k)
+    expected = shots / math.comb(n, k)
+    assert all(abs(c - expected) < 6 * math.sqrt(expected) + 1 for c in counts.values())
+
+
+@pytest.mark.parametrize("n,k", [(8, 2), (12, 3), (14, 5)])
+def test_xy_ansatz_samples_only_valid_teams_and_finds_optimum(n: int, k: int) -> None:
+    inst = synthetic_instance(n, k, lam=2.0, seed=21)
+    res = run_module(inst, ModuleConfig(platform="qaoa", seed=1, qaoa_ansatz="xy"))
+    assert res.extra["ansatz"] == "xy" and res.extra["penalty_A"] == 0.0
+    assert res.extra["valid_share"] == 1.0
+    opt = run_module(inst, ModuleConfig(platform="exact_cpu"))
+    assert res.best == opt.best
+
+
+def test_xy_ansatz_in_decomposition_windows() -> None:
+    inst = synthetic_instance(24, 4, lam=2.0, seed=21)
+    res = run_module(inst, ModuleConfig(platform="qaoa", seed=1, qaoa_ansatz="xy", qaoa_window=8,
+                                        qaoa_start="random"))
+    assert all(v == 1.0 for v in res.extra["decomposition"]["sub_valid_share"])
+    assert len(res.best) == 4
+
+
+def test_bad_ansatz_rejected() -> None:
+    with pytest.raises(ValueError):
+        run_module(synthetic_instance(8, 2), ModuleConfig(platform="qaoa", qaoa_ansatz="bogus"))
+
+
+# ---- decomposition search: restarts, kicks, rotate, swap --------------------------------
+
+def _decomp(inst, **kw):
+    base = dict(platform="qaoa", seed=1, qaoa_window=8, qaoa_start="random", qaoa_inner="exact")
+    base.update(kw)
+    return run_module(inst, ModuleConfig(**base))
+
+
+def test_defaults_reproduce_the_original_loop() -> None:
+    """!@brief rule=random, impact=join, kicks=0, restarts=1 spelled out == left at default."""
+    inst = synthetic_instance(40, 5, lam=2.0, seed=21)
+    a = _decomp(inst)
+    b = _decomp(inst, qaoa_window_rule="random", qaoa_impact="join", qaoa_kicks=0, qaoa_restarts=1)
+    assert a.best == b.best and a.extra["decomposition"]["round_energies"] == b.extra["decomposition"]["round_energies"]
+
+
+def test_kicks_and_restarts_never_worse_and_reproducible() -> None:
+    inst = synthetic_instance(48, 5, lam=2.0, seed=21)
+    base = _decomp(inst)
+    more = _decomp(inst, qaoa_kicks=4, qaoa_restarts=3, qaoa_window_rule="rotate", qaoa_impact="swap")
+    again = _decomp(inst, qaoa_kicks=4, qaoa_restarts=3, qaoa_window_rule="rotate", qaoa_impact="swap")
+    assert more.best == again.best and more.e_solver == again.e_solver
+    d = more.extra["decomposition"]
+    assert d["restarts"] == 3 and 0 <= d["best_restart"] < 3 and d["kicks"] <= 12
+    # restart 0 with kicks starts exactly like the base run, and kicks keep the best team
+    first = _decomp(inst, qaoa_kicks=4)
+    assert first.e_solver <= base.e_solver + 1e-12
+    assert more.e_solver <= first.e_solver + 1e-12 or d["best_restart"] == 0
+
+
+@pytest.mark.parametrize("bad", [dict(qaoa_window_rule="x"), dict(qaoa_impact="x"), dict(qaoa_kicks=-1),
+                                 dict(qaoa_kick_size=0), dict(qaoa_restarts=0)])
+def test_bad_decomposition_settings_rejected(bad) -> None:
+    with pytest.raises(ValueError):
+        _decomp(synthetic_instance(20, 4), **bad)

@@ -6,19 +6,21 @@ One command that runs the project's whole test pipeline across C (`scalar`, `exa
 |---|---|
 | `python/evaluate.py` | The stages, in order, and the report |
 | `python/eval_protocol.py` | The timing method, temperature calibration, the machine record, the peak-memory worker |
-| `python/nsight_report.py` | Reads Nsight Compute reports (`scripts/profile_cuda.ps1 -Tool ncu`) |
+| `python/nsight_report.py` | Reads Nsight Compute reports (`scripts/profile_cuda.sh ncu`, or `profile_cuda.ps1 -Tool ncu`) |
 | `include/sa_mem.h`, `src/sa_mem.c`, `src/sa_mem_hooks.h` | Counts the C and AVX2 solvers' heap memory |
 | `tests/test_evaluate.py` | The method, the memory figures and a tiny end-to-end run |
 
 ## Running it
 
-```bat
-run.bat                     & rem choose P, then 1 (quick) or 2 (full)
-run.bat --pipeline          & rem quick, without the menu; exit code 1 if a stage failed
-run.bat --pipeline full
+In WSL (or Linux):
+
+```sh
+./run.sh                      # choose P, then 1 (quick) or 2 (full)
+./run.sh --pipeline           # quick, without the menu; exit code 1 if a stage failed
+./run.sh --pipeline full
 ```
 
-`run.bat` first builds what changed, then runs `python\evaluate.py` with the build's `ctest`. If the window is run as Administrator, it also runs Nsight Compute (`--nsight`). By hand: `python python\evaluate.py --mode quick|full [--out DIR] [--ctest PATH] [--skip-tests] [--nsight] [--ncu-dir DIR]`.
+`./run.sh` first builds what changed (into `build-linux/`), then runs `python/evaluate.py` with `ctest`; `--nsight` also runs Nsight Compute first. By hand, with the project's Python (`./run.sh --py`): `./run.sh --py python/evaluate.py --mode quick|full [--out DIR] [--build-dir DIR] [--ctest PATH] [--skip-tests] [--nsight] [--ncu-dir DIR]`. On native Windows, `run.bat --pipeline [quick|full]` does the same with the build in `build\` (run as Administrator, it adds `--nsight`).
 
 Close other programs first. **Quick** (a few minutes) uses 128 and 512 drugs, 10 seeds. **Full** (the proposal's 128–2,048 drugs, 20 seeds) takes much longer, mostly in time to answer.
 
@@ -28,7 +30,7 @@ Results go to `data/evaluation/<mode>-<date>/` (git-ignored): `report.md`, the C
 
 | # | Stage | What passes |
 |---:|---|---|
-| 1 | Machine and settings | CPU, power plan, GPU, driver, clocks, how busy the GPU is; which platforms run. Pins the timing thread to logical CPU 0 |
+| 1 | Machine and settings | CPU, power plan, GPU, driver, clocks, how busy the GPU is; which platforms run. Pins the timing thread to logical CPU 0 (in WSL a virtual CPU; the report names Windows' power plan, which still sets the clocks) |
 | 2 | Tests | `ctest` and `pytest` pass (plot tests are left out if matplotlib is not installed) |
 | 3 | Real AD data | The project's pipeline on the cached data (collect, build, k = 2 and 3, every solver, the judge). Read only and offline: skipped if the data is not downloaded |
 | 4 | Temperatures | T0 and T1 per large problem |
@@ -63,16 +65,16 @@ Throughput is proposals (or teams) divided by the median solver call, with the G
 
 **Peak memory** is reported several ways, each case in a fresh process:
 
-- **Solver host:** the most heap the solver held. For C and AVX2, `src/sa_mem_hooks.h` is force-included into `sa_scalar.c` and `sa_avx2.c`, which routes their `malloc`/`_aligned_malloc`/`free` through `src/sa_mem.c` (the sources are unchanged). The tests check the counts byte for byte. For CUDA and exact search it is their host arrays. The caller's `w` and `P` are not counted.
+- **Solver host:** the most heap the solver held. For C and AVX2, `src/sa_mem_hooks.h` is force-included into `sa_scalar.c` and `sa_avx2.c`, which routes their `malloc`/`_aligned_malloc`/`posix_memalign`/`free` through `src/sa_mem.c` (no code for it in those sources). The tests check the counts byte for byte. For CUDA and exact search it is their host arrays. The caller's `w` and `P` are not counted.
 - **GPU asked:** the most GPU memory requested at once (`cudaMalloc`). **GPU driver:** how far the driver's free memory fell, which includes what CUDA reserves for itself.
 - **Shared/block:** v2's on-chip memory per block.
-- **Process growth:** how much the operating system's peak working set grew during the solve. The worker loads `w` and `P` from files so its earlier peak stays low. For the GPU this includes starting the CUDA runtime.
+- **Process growth:** how much the operating system's peak working set grew during the solve (on Linux `VmHWM`; `getrusage`'s `ru_maxrss` would start a fresh worker at its parent's peak). The worker loads `w` and `P` from files so its earlier peak stays low. For the GPU this includes starting the CUDA runtime.
 
-**GPU bandwidth and occupancy** come from Nsight Compute, which needs an Administrator window (see [`sa-cuda.md`](sa-cuda.md#profiling)). Stage 11 includes the newest reports in `build\profiles\ncu` and shows when they were measured.
+**GPU bandwidth and occupancy** come from Nsight Compute, which needs access to the GPU performance counters (see [`sa-cuda.md`](sa-cuda.md#profiling)). Stage 11 includes the newest reports in the build folder's `profiles/ncu` (`build-linux/` in WSL, `build\` on Windows) and shows when they were measured.
 
 ## Results (full run, 2026-11-30)
 
-Intel Core Ultra 7 265KF (one thread, "High performance" power plan) and NVIDIA GeForce RTX 5070 Ti, with the PC in normal use. The code was commit `b64c280` plus the changes that added this pipeline. All 11 stages passed in 27 minutes.
+Intel Core Ultra 7 265KF (one thread, "High performance" power plan) and NVIDIA GeForce RTX 5070 Ti, with the PC in normal use. The code was commit `bf50c16` plus the changes that added this pipeline. All 11 stages passed in 27 minutes.
 
 - **Agreement:** all four annealers made identical decisions on all 15 large problems, and `exact_cuda` matched `exact_cpu` on the three the CPU could check. On the real data (n = 3), every solver found the exact answer and the judge agreed.
 - **References:** 8 exact (k = 3 at every size, k = 5 up to n = 512) and 7 best known.

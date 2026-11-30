@@ -1,0 +1,418 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "ATORVASTATIN CALCIUM TRIHYDRATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "FGF2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SOAT1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NOS1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PLAT"
+              }
+            },
+            {
+              "gene": {
+                "name": "CXCL10"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3CG"
+              }
+            },
+            {
+              "gene": {
+                "name": "TFPI"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLCO1B1"
+              }
+            },
+            {
+              "gene": {
+                "name": "FAS"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "BGLAP"
+              }
+            },
+            {
+              "gene": {
+                "name": "APOB"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPARD"
+              }
+            },
+            {
+              "gene": {
+                "name": "CD40LG"
+              }
+            },
+            {
+              "gene": {
+                "name": "TGM2"
+              }
+            },
+            {
+              "gene": {
+                "name": "IL2RA"
+              }
+            },
+            {
+              "gene": {
+                "name": "HSPD1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAPK10"
+              }
+            },
+            {
+              "gene": {
+                "name": "LIPC"
+              }
+            },
+            {
+              "gene": {
+                "name": "ITGAM"
+              }
+            },
+            {
+              "gene": {
+                "name": "AGTR1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "ATORVASTATIN CALCIUM",
+          "interactions": [
+            {
+              "gene": {
+                "name": "NFE2L2"
+              }
+            },
+            {
+              "gene": {
+                "name": "HMGCR"
+              }
+            }
+          ]
+        },
+        {
+          "name": "ATORVASTATIN",
+          "interactions": [
+            {
+              "gene": {
+                "name": "GLTPD2"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A3"
+              }
+            },
+            {
+              "gene": {
+                "name": "FBN3"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1S"
+              }
+            },
+            {
+              "gene": {
+                "name": "LPA"
+              }
+            },
+            {
+              "gene": {
+                "name": "AHR"
+              }
+            },
+            {
+              "gene": {
+                "name": "MYLIP"
+              }
+            },
+            {
+              "gene": {
+                "name": "SPNS3"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A9"
+              }
+            },
+            {
+              "gene": {
+                "name": "GCLC"
+              }
+            },
+            {
+              "gene": {
+                "name": "IFNL3"
+              }
+            },
+            {
+              "gene": {
+                "name": "RYR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A5"
+              }
+            },
+            {
+              "gene": {
+                "name": "POR"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCA1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C19"
+              }
+            },
+            {
+              "gene": {
+                "name": "AGTR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "HMGCR"
+              }
+            },
+            {
+              "gene": {
+                "name": "LEPR"
+              }
+            },
+            {
+              "gene": {
+                "name": "TNF"
+              }
+            },
+            {
+              "gene": {
+                "name": "IFNL4"
+              }
+            },
+            {
+              "gene": {
+                "name": "NOS3"
+              }
+            },
+            {
+              "gene": {
+                "name": "DPP4"
+              }
+            },
+            {
+              "gene": {
+                "name": "DEFB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "HLA-DRB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A7"
+              }
+            },
+            {
+              "gene": {
+                "name": "ACE"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A6"
+              }
+            },
+            {
+              "gene": {
+                "name": "MTHFR"
+              }
+            },
+            {
+              "gene": {
+                "name": "APOA5"
+              }
+            },
+            {
+              "gene": {
+                "name": "BDKRB2"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MIR4746"
+              }
+            },
+            {
+              "gene": {
+                "name": "NDE1"
+              }
+            },
+            {
+              "gene": {
+                "name": "UBIAD1"
+              }
+            },
+            {
+              "gene": {
+                "name": "INPP5K"
+              }
+            },
+            {
+              "gene": {
+                "name": "LPP"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRDM16"
+              }
+            },
+            {
+              "gene": {
+                "name": "DRD3"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A10"
+              }
+            },
+            {
+              "gene": {
+                "name": "PAFAH1B1"
+              }
+            },
+            {
+              "gene": {
+                "name": "FASLG"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A5"
+              }
+            },
+            {
+              "gene": {
+                "name": "KRTCAP3"
+              }
+            },
+            {
+              "gene": {
+                "name": "CBR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "LPL"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A7"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A"
+              }
+            },
+            {
+              "gene": {
+                "name": "CLMN"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A4"
+              }
+            }
+          ]
+        },
+        {
+          "name": "ATORVASTATIN LACTONE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "LPP"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLCO1B1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

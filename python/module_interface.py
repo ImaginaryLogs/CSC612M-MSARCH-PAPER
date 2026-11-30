@@ -15,7 +15,7 @@ import threading
 import math
 import time
 from pathlib import Path
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 
 @dataclass
@@ -44,6 +44,22 @@ class ModuleConfig:
     ## First team of the decomposition: "greedy" (default) or "random". The greedy team is
     ## often already optimal on small instances; "random" shows what QAOA itself contributes.
     qaoa_start: str | None = None
+    ## Ablation: "qaoa" (default) or "exact" -- solve every decomposition window by
+    ## enumeration instead of a circuit, to separate the decomposition's effect from QAOA's.
+    qaoa_inner: str | None = None
+    qaoa_patience: int | None = None
+    ## Circuit: "standard" (X mixer, penalty QUBO) or "xy" (Dicke-state start + ring XY mixer
+    ## on the unpenalized QUBO: every shot picks exactly k drugs).
+    qaoa_ansatz: str | None = None
+    ## Widest single circuit allowed (default 26: 2^26 fp32 amplitudes = 512 MiB). The state
+    ## needs 8 bytes x 2^n: 28 -> 2 GiB, 30 -> 8 GiB, 31 -> 16 GiB, 32 -> 32 GiB of GPU memory.
+    qaoa_max_qubits: int | None = None
+    ## Decomposition search (defaults reproduce the original loop):
+    qaoa_restarts: int | None = None  ##< independent runs, best kept (later ones from random teams); default 1
+    qaoa_kicks: int | None = None  ##< iterated local search: perturb the best team this many times when stuck; default 0
+    qaoa_kick_size: int | None = None  ##< team members swapped out per kick; default 2
+    qaoa_window_rule: str | None = None  ##< non-impact outsiders: "random" (default) or "rotate" through all
+    qaoa_impact: str | None = None  ##< impact ranking: "join" (default, g_j) or "swap" (best single swap)  ##< decomposition: stop after this many rounds without improvement, default 3
 
 
 @dataclass
@@ -77,6 +93,11 @@ class RunResultsMessage:
 _NATIVE_MODULES = {"exact_cpu": "module_1", "scalar": "module_2", "avx2": "module_2_avx",
                    "qaoa": "module_3_qaoa", "exact_cuda": "module_4_cuda", "cuda": "module_4_cuda",
                    "cuda_v2": "module_4_cuda"}
+
+## Other names accepted for a platform. "cuda_warp" is what an earlier warp-per-chain
+#  kernel was called (the runs saved in data/cuda_sa_runs.jsonl use it). A run asked for
+#  under an alias is solved, and recorded, under the platform's own name.
+_PLATFORM_ALIASES = {"cuda_warp": "cuda_v2"}
 
 
 def _preload_cudaq(name: str) -> None:
@@ -233,6 +254,8 @@ def run_module(instance, config: ModuleConfig) -> RunResultsMessage:
     """
     t_start = time.perf_counter()
 
+    if config.platform in _PLATFORM_ALIASES:
+        config = replace(config, platform=_PLATFORM_ALIASES[config.platform])
     native = _native_module(config.platform)
     if not hasattr(native, "solve"):  # module_3_qaoa is only a CUDA-Q load test so far
         raise NotImplementedError(f"{native.__name__} has no solve() yet")

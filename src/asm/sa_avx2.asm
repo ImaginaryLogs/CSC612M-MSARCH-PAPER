@@ -1,7 +1,10 @@
 ; =============================================================================
 ; sa_avx2.asm -- AVX2 kernels for swap-move simulated annealing
 ;
-; Windows x64 only. Assembler: NASM 2.15 or newer (tested with NASM 3.02)
+; Linux x86-64 (nasm -f elf64) and Windows x64 (nasm -f win64). NASM 2.15 or newer.
+; Arguments arrive in rdi, rsi, rdx, rcx (System V) or rcx, rdx, r8, r9 (Windows):
+; ARG0..ARG3 below. Every function saves the callee-saved registers it touches; only
+; Windows also needs xmm6-xmm15 kept.
 ;
 ; Fundamentally, the algorithm is the one in src/sa_scalar.c, step for step.
 ; The float operations are the same ones in the same order, so
@@ -37,8 +40,19 @@
 bits 64
 default rel
 
-%ifnidn __OUTPUT_FORMAT__, win64
-    %error "sa_avx2.asm is Windows x64 only"
+%ifidn __OUTPUT_FORMAT__, win64
+    %define WIN64_ABI 1
+    %define ARG0 rcx
+    %define ARG1 rdx
+    %define ARG2 r8
+    %define ARG3 r9
+%elifidn __OUTPUT_FORMAT__, elf64
+    %define ARG0 rdi
+    %define ARG1 rsi
+    %define ARG2 rdx
+    %define ARG3 rcx
+%else
+    %error "sa_avx2.asm: assemble with nasm -f elf64 or -f win64"
 %endif
 
 ; Byte offsets of the SaAvx2Chain fields.
@@ -68,7 +82,11 @@ ACCEPT_TABLE_SHIFT    equ 20     ; 32 - 12 bits of L-table index
 CMP_LT_OQ equ 0x11
 CMP_LE_OQ equ 0x12
 
+%ifdef WIN64_ABI
 section .rdata rdata align=32
+%else
+section .rodata align=32
+%endif
 
 ; RNG Generator constants for Philox 4x32-10, see src/philox.c
 align 32
@@ -81,8 +99,10 @@ PHILOX_W1:  times 8 dd 0xBB67AE85
 TAIL_MASK:  times 8 dd -1                ; load 8 dwords from TAIL_MASK + 32 - 4*r to get a mask of r leading ones
             times 8 dd 0                 
 
-; saves / restores the low 128 bits of xmm6..xmm15
+; saves / restores the low 128 bits of xmm6..xmm15, which Windows callers expect kept
+; (nothing to do under System V)
 %macro SAVE_XMM6_15 1
+%ifdef WIN64_ABI
     vmovdqa [%1 + 0*16], xmm6
     vmovdqa [%1 + 1*16], xmm7
     vmovdqa [%1 + 2*16], xmm8
@@ -93,9 +113,11 @@ TAIL_MASK:  times 8 dd -1                ; load 8 dwords from TAIL_MASK + 32 - 4
     vmovdqa [%1 + 7*16], xmm13
     vmovdqa [%1 + 8*16], xmm14
     vmovdqa [%1 + 9*16], xmm15
+%endif
 %endmacro
 
 %macro RESTORE_XMM6_15 1
+%ifdef WIN64_ABI
     vmovdqa xmm6,  [%1 + 0*16]
     vmovdqa xmm7,  [%1 + 1*16]
     vmovdqa xmm8,  [%1 + 2*16]
@@ -106,6 +128,7 @@ TAIL_MASK:  times 8 dd -1                ; load 8 dwords from TAIL_MASK + 32 - 4
     vmovdqa xmm13, [%1 + 7*16]
     vmovdqa xmm14, [%1 + 8*16]
     vmovdqa xmm15, [%1 + 9*16]
+%endif
 %endmacro
 
 ; MULHI_U32 dst, src, mul, tmp
@@ -285,24 +308,24 @@ sa_avx2_philox_x8:
     vmovdqa     [rsp + 16], xmm7
     vmovdqa     [rsp + 32], xmm8
 
-    BUILD_COUNTERS rcx, rax                 ; ymm0, ymm1 = c0, c1
-    vmovq       xmm2, rdx
+    BUILD_COUNTERS ARG0, rax                ; ymm0, ymm1 = c0, c1
+    vmovq       xmm2, ARG1
     vpbroadcastd ymm2, xmm2                 ; c2 = lo(chain_stream)
-    mov         rax, rdx
+    mov         rax, ARG1
     shr         rax, 32
     vmovq       xmm3, rax
     vpbroadcastd ymm3, xmm3                 ; c3 = hi(chain_stream)
-    vmovq       xmm4, r8
+    vmovq       xmm4, ARG2
     vpbroadcastd ymm4, xmm4                 ; k0 = lo(seed)
-    mov         rax, r8
+    mov         rax, ARG2
     shr         rax, 32
     vmovq       xmm5, rax
     vpbroadcastd ymm5, xmm5                 ; k1 = hi(seed)
     call        philox8_core
-    vmovdqu     [r9], ymm0
-    vmovdqu     [r9 + 32], ymm1
-    vmovdqu     [r9 + 64], ymm2
-    vmovdqu     [r9 + 96], ymm3
+    vmovdqu     [ARG3], ymm0
+    vmovdqu     [ARG3 + 32], ymm1
+    vmovdqu     [ARG3 + 64], ymm2
+    vmovdqu     [ARG3 + 96], ymm3
 
     vmovdqa     xmm6, [rsp]
     vmovdqa     xmm7, [rsp + 16]
@@ -315,8 +338,8 @@ sa_avx2_philox_x8:
 
 ; exposes for A += B - C
 sa_avx2_g_update:
-    lea         r10, [r9*4]                 ; bytes
-    G_UPDATE    rcx, rdx, r8, r10, r11, rax
+    lea         r10, [ARG3*4]               ; bytes
+    G_UPDATE    ARG0, ARG1, ARG2, r10, r11, rax
     vzeroupper
     ret
 
@@ -419,7 +442,7 @@ refresh_core:
 ; wrapper for refresh core
 sa_avx2_refresh:
     push        r15
-    mov         r15, rcx                    ; the chain
+    mov         r15, ARG0                   ; the chain
     call        refresh_core
     pop         r15
     vzeroupper
@@ -462,7 +485,7 @@ sa_avx2_run_chain:
     and         rsp, -32
     SAVE_XMM6_15 rsp + F_XMM
 
-    mov         r15, rcx                    ; the chain
+    mov         r15, ARG0                   ; the chain
     mov         r14, [r15 + C_LAMP]
     mov         r13, [r15 + C_G]
     mov         r12, [r15 + C_ORDER]
@@ -666,3 +689,7 @@ sa_avx2_run_chain:
     pop         rbp
     vzeroupper
     ret
+
+%ifidn __OUTPUT_FORMAT__, elf64
+section .note.GNU-stack noalloc noexec nowrite progbits   ; no executable stack
+%endif

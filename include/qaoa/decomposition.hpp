@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -108,6 +109,13 @@ struct TeamWindowSettings {
     int window = 12;            ///< m: variables per sub-problem (qubits per circuit), > target_ones
     double greedy_share = 0.5;  ///< share of the m - k outsiders picked by impact; the rest at random
     uint64_t seed = 0;          ///< seed of the random picks (combined with the round number)
+    /// How the non-impact outsiders are picked: "random" (a fresh random draw every round)
+    /// or "rotate" (walk one seeded permutation of all drugs, so every outsider is visited
+    /// once every ~(n - k) / (non-impact slots) rounds while the team stays the same).
+    std::string rule = "random";
+    /// How outsiders are ranked by impact: "join" (g_j, the energy change if j joined) or
+    /// "swap" (min over team members i of the energy change of swapping i out and j in).
+    std::string impact = "join";
 };
 
 /**
@@ -189,6 +197,7 @@ struct DecomposedReport {
     int improvements = 0;               ///< rounds in which the state improved
     std::vector<double> round_energies; ///< state energy after each round (non-increasing once valid)
     double start_energy = 0.0;          ///< energy of the starting state
+    int kicks = 0;                      ///< perturbations applied (iterated local search)
     std::vector<SolveReport> reports;   ///< every sub-solve, in order
 };
 
@@ -201,18 +210,25 @@ public:
      * @param d          How each round is split.
      * @param m          How sub-answers are merged.
      * @param inner      The solver every sub-problem goes to; must outlive this object.
-     * @param max_rounds Upper bound on rounds, >= 1.
-     * @param patience   Stop after this many rounds in a row without an improvement, >= 1.
-     * @throws std::invalid_argument on a null strategy or a bound < 1.
+     * @param max_rounds Upper bound on rounds between kicks (in total without kicks), >= 1.
+     * @param patience   Rounds in a row without an improvement before a kick (or the stop), >= 1.
+     * @param kicks      Iterated local search: when stuck, restart from the best team with
+     *                   `kick_size` members swapped for random outsiders, at most this many
+     *                   times; 0 = stop when stuck (the original loop, unchanged).
+     * @param kick_size  Team members swapped out per kick, >= 1.
+     * @param seed       Seed of the kicks.
+     * @throws std::invalid_argument on a null strategy, a bound < 1, kicks < 0 or kick_size < 1.
      */
     DecomposedSolver(std::unique_ptr<Decomposer> d, std::unique_ptr<Merger> m,
-                     const QaoaSolver& inner, int max_rounds = 1, int patience = 1);
+                     const QaoaSolver& inner, int max_rounds = 1, int patience = 1, int kicks = 0,
+                     int kick_size = 2, uint64_t seed = 0);
 
     /**
      * @brief Solves `qubo` starting from `start`.
      * @param qubo  The full QUBO.
      * @param start Starting assignment; an empty or wrongly sized x means all zeros.
-     * @return The final state and every sub-solve's report.
+     * @return The best state found (with kicks; otherwise the final state, which is the best)
+     *         and every sub-solve's report.
      */
     DecomposedReport solve(const Qubo& qubo, GlobalState start) const;
 
@@ -225,6 +241,19 @@ private:
     const QaoaSolver& inner_;
     int max_rounds_;
     int patience_;
+    int kicks_;
+    int kick_size_;
+    uint64_t seed_;
 };
+
+/**
+ * @brief A kick: `count` random members of a valid team swapped for random outsiders.
+ * @param qubo  The QUBO (for the energy).
+ * @param state A valid state.
+ * @param count Members to swap (clamped to the team and outsider counts).
+ * @param rng   Random source.
+ * @return The perturbed state, still with exactly target_ones ones, and its energy.
+ */
+GlobalState kick_state(const Qubo& qubo, const GlobalState& state, int count, std::mt19937_64& rng);
 
 }  // namespace qaoa

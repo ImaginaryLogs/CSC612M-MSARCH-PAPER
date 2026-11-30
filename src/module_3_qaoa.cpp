@@ -13,6 +13,7 @@
  * It runs in its own worker process (see module_interface._IsolatedModule).
  * @see docs/modules/qaoa-cudaq.md
  */
+#include "qaoa/ansatz.hpp"
 #include "qaoa/decomposition.hpp"
 #include "qaoa/encoding.hpp"
 #include "qaoa/solver.hpp"
@@ -93,6 +94,22 @@ qaoa::QaoaConfig unpack_config(const py::object& config) {
     c.decomposition.max_rounds = attr_or<int>(config, "qaoa_rounds", c.decomposition.max_rounds);
     c.decomposition.patience = attr_or<int>(config, "qaoa_patience", c.decomposition.patience);
     c.decomposition.start = attr_or<std::string>(config, "qaoa_start", c.decomposition.start);
+    c.inner = attr_or<std::string>(config, "qaoa_inner", c.inner);
+    c.ansatz = attr_or<std::string>(config, "qaoa_ansatz", c.ansatz);
+    c.max_qubits = attr_or<int>(config, "qaoa_max_qubits", c.max_qubits);
+    if (c.max_qubits < 1 || c.max_qubits > 40) throw std::invalid_argument("qaoa_max_qubits must be in [1, 40]");
+    if (c.ansatz != "standard" && c.ansatz != "xy")
+        throw std::invalid_argument("qaoa_ansatz must be 'standard' or 'xy'");
+    c.decomposition.restarts = attr_or<int>(config, "qaoa_restarts", c.decomposition.restarts);
+    c.decomposition.kicks = attr_or<int>(config, "qaoa_kicks", c.decomposition.kicks);
+    c.decomposition.kick_size = attr_or<int>(config, "qaoa_kick_size", c.decomposition.kick_size);
+    c.decomposition.rule = attr_or<std::string>(config, "qaoa_window_rule", c.decomposition.rule);
+    c.decomposition.impact = attr_or<std::string>(config, "qaoa_impact", c.decomposition.impact);
+    if (c.decomposition.restarts < 1) throw std::invalid_argument("qaoa_restarts must be >= 1");
+    if (c.decomposition.kicks < 0) throw std::invalid_argument("qaoa_kicks must be >= 0");
+    if (c.decomposition.kick_size < 1) throw std::invalid_argument("qaoa_kick_size must be >= 1");
+    if (c.inner != "qaoa" && c.inner != "exact")
+        throw std::invalid_argument("qaoa_inner must be 'qaoa' or 'exact'");
     if (c.decomposition.window < 0) throw std::invalid_argument("qaoa_window must be >= 0");
     if (c.decomposition.start != "greedy" && c.decomposition.start != "random")
         throw std::invalid_argument("qaoa_start must be 'greedy' or 'random'");
@@ -122,27 +139,58 @@ py::dict solve(py::object instance, py::object config) {
     qaoa::DecomposedReport report;
     bool decomposed = false;
     double A = 0.0;
+    int best_restart = 0;
     const auto start = std::chrono::steady_clock::now();
     {
         py::gil_scoped_release unlocked;
-        const qaoa::PenaltyEncoding encoding(cfg.penalty_mult);
-        A = encoding.penalty(problem);
-        const qaoa::Qubo qubo = encoding.encode(problem);
+        // The XY circuit keeps the count itself, so its QUBO is f with no penalty (sparse
+        // couplings); the standard circuit needs the proven penalty.
+        qaoa::Qubo qubo;
+        if (cfg.ansatz == "xy") {
+            qubo = qaoa::UnpenalizedEncoding().encode(problem);
+        } else {
+            const qaoa::PenaltyEncoding encoding(cfg.penalty_mult);
+            A = encoding.penalty(problem);
+            qubo = encoding.encode(problem);
+        }
         const auto solver = qaoa::make_solver(cfg);
         // Every solve goes through the decomposition layer. Without qaoa_window: Identity,
-        // one full-size circuit. With it: team windows of that many qubits, starting from
-        // the greedy team, until `patience` rounds bring no improvement.
+        // one full-size circuit. With it: team windows of that many qubits, until `patience`
+        // rounds bring no improvement (then a kick, if any remain), for each restart.
         const auto& dc = cfg.decomposition;
         if (dc.window > 0 && dc.window < qubo.n) {
-            qaoa::TeamWindowSettings tw;
-            tw.window = dc.window;
-            tw.greedy_share = dc.greedy_share;
-            tw.seed = cfg.seed;
-            const qaoa::DecomposedSolver pipeline(std::make_unique<qaoa::TeamWindowDecomposer>(tw),
-                                                  std::make_unique<qaoa::GreedyMerger>(), *solver,
-                                                  dc.max_rounds, dc.patience);
-            report = pipeline.solve(qubo, dc.start == "random" ? qaoa::random_start(qubo, cfg.seed)
-                                                               : qaoa::greedy_start(qubo));
+            for (int r = 0; r < dc.restarts; ++r) {
+                qaoa::TeamWindowSettings tw;
+                tw.window = dc.window;
+                tw.greedy_share = dc.greedy_share;
+                tw.seed = cfg.seed + static_cast<uint64_t>(r);  // r = 0: the original seed
+                tw.rule = dc.rule;
+                tw.impact = dc.impact;
+                const qaoa::DecomposedSolver pipeline(std::make_unique<qaoa::TeamWindowDecomposer>(tw),
+                                                      std::make_unique<qaoa::GreedyMerger>(), *solver,
+                                                      dc.max_rounds, dc.patience, dc.kicks, dc.kick_size,
+                                                      cfg.seed + static_cast<uint64_t>(r));
+                // Restart 0 starts as configured; later restarts from fresh random teams.
+                qaoa::GlobalState s0 =
+                    r > 0 ? qaoa::random_start(qubo, cfg.seed + 1000003ULL * static_cast<uint64_t>(r))
+                          : (dc.start == "random" ? qaoa::random_start(qubo, cfg.seed) : qaoa::greedy_start(qubo));
+                qaoa::DecomposedReport one = pipeline.solve(qubo, std::move(s0));
+                if (r == 0) {
+                    report = std::move(one);
+                    continue;
+                }
+                const int rounds = report.rounds + one.rounds;
+                const int improvements = report.improvements + one.improvements;
+                const int kicks = report.kicks + one.kicks;
+                std::vector<qaoa::SolveReport> all = std::move(report.reports);
+                all.insert(all.end(), one.reports.begin(), one.reports.end());
+                if (one.found && (!report.found || one.state.energy < report.state.energy - 1e-12)) {
+                    report = std::move(one);
+                    best_restart = r;
+                }
+                report.rounds = rounds, report.improvements = improvements, report.kicks = kicks;
+                report.reports = std::move(all);
+            }
             decomposed = true;
         } else {
             const qaoa::DecomposedSolver pipeline(std::make_unique<qaoa::IdentityDecomposer>(),
@@ -177,6 +225,8 @@ py::dict solve(py::object instance, py::object config) {
     py::dict extra;
     extra["target"] = AD_CUDAQ_TARGET;
     extra["p"] = cfg.p;
+    extra["inner"] = cfg.inner;
+    extra["ansatz"] = cfg.ansatz;
     extra["penalty_mult"] = cfg.penalty_mult;
     extra["penalty_A"] = A;
     extra["shots"] = cfg.shots;
@@ -202,7 +252,12 @@ py::dict solve(py::object instance, py::object config) {
         d["rounds"] = report.rounds;
         d["improvements"] = report.improvements;
         d["start_energy"] = report.start_energy;     // the starting team's f
-        d["round_energies"] = report.round_energies;  // f of the team after each round
+        d["round_energies"] = report.round_energies;  // f of the team after each round (best restart)
+        d["restarts"] = cfg.decomposition.restarts;
+        d["best_restart"] = best_restart;
+        d["kicks"] = report.kicks;  // summed over restarts
+        d["rule"] = cfg.decomposition.rule;
+        d["impact"] = cfg.decomposition.impact;
         std::vector<double> sub_valid_share, sub_best_energy;
         std::vector<int> sub_evals;
         for (const auto& r : report.reports) {
@@ -308,6 +363,12 @@ PYBIND11_MODULE(module_3_qaoa, m) {
           py::call_guard<py::gil_scoped_release>(), "Samples an n-qubit GHZ circuit (load test).");
     m.def("decode_basis", &decode_basis, py::arg("bits"),
           "Prepares |bits>, samples, decodes: must return the indices of the 1s (test T6).");
+    m.def("sample_dicke", [](int n, int k, int shots, int seed) {
+              cudaq::set_random_seed(seed);
+              return qaoa::XYMixerQaoa::sample_dicke(n, k, static_cast<std::size_t>(shots)); },
+          py::arg("n"), py::arg("k"), py::arg("shots") = 20000, py::arg("seed") = 0,
+          py::call_guard<py::gil_scoped_release>(),
+          "Samples the bare Dicke state |D^n_k> used by the XY ansatz (tests).");
     m.def("target", [] { return std::string(AD_CUDAQ_TARGET); },
           "Name of the CUDA-Q simulation target this module was built for.");
 }

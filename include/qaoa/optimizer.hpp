@@ -60,6 +60,7 @@ struct InterpCobylaSettings {
     int grid = 20;          ///< the p = 1 grid is grid x grid
     int max_evals = 300;    ///< evaluation budget per COBYLA run
     int random_starts = 2;  ///< extra random starts for each p > 1
+    double beta_max = 1.5707963267948966;  ///< mixer angles searched in [0, beta_max] (pi/2 X mixer, pi XY)
 };
 
 /**

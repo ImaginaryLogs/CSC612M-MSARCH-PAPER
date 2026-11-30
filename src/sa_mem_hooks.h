@@ -18,5 +18,8 @@
 #define free(pointer) sa_mem_free(pointer)
 #define _aligned_malloc(size, alignment) sa_mem_aligned_malloc(size, alignment)
 #define _aligned_free(pointer) sa_mem_aligned_free(pointer)
+#ifndef _WIN32 /* sa_avx2.c allocates with posix_memalign there, and frees with free() */
+#define posix_memalign(memptr, alignment, size) sa_mem_posix_memalign(memptr, alignment, size)
+#endif
 
 #endif /* SA_MEM_HOOKS_H */

@@ -3,7 +3,7 @@
        runs. Every fig_*() takes data from viz_data and returns a Figure; figures() builds
        them all from one viz_data.Bundle. As a script it writes PNG + PDF files:
 
-           uv run python/visualize.py [--dataset no_pk_genes] [--k 3] [--out docs/figures]
+           ./run.sh --py python/visualize.py [--dataset no_pk_genes] [--k 3] [--out docs/figures]
 
 @see docs/modules/visualization.md
 """

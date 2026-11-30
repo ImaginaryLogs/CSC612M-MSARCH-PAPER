@@ -1,0 +1,88 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "TELMISARTAN",
+          "interactions": [
+            {
+              "gene": {
+                "name": "AGTR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NFE2L2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLCO1B3"
+              }
+            },
+            {
+              "gene": {
+                "name": "NPSR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2J2"
+              }
+            },
+            {
+              "gene": {
+                "name": "EHMT2"
+              }
+            },
+            {
+              "gene": {
+                "name": "USP1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C19"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPARA"
+              }
+            },
+            {
+              "gene": {
+                "name": "GNB3"
+              }
+            },
+            {
+              "gene": {
+                "name": "HSD17B10"
+              }
+            },
+            {
+              "gene": {
+                "name": "ATP7B"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPARG"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCG2"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A3"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

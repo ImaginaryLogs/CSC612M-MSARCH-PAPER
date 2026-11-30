@@ -1,0 +1,48 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "BREXPIPRAZOLE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "DRD2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2D6"
+              }
+            },
+            {
+              "gene": {
+                "name": "DRD3"
+              }
+            },
+            {
+              "gene": {
+                "name": "HTR7"
+              }
+            },
+            {
+              "gene": {
+                "name": "HTR2A"
+              }
+            },
+            {
+              "gene": {
+                "name": "HTR1A"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

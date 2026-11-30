@@ -1,0 +1,223 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "DOXYCYCLINE HYCLATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "MMP1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP7"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP8"
+              }
+            },
+            {
+              "gene": {
+                "name": "MRPL36"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP13"
+              }
+            },
+            {
+              "gene": {
+                "name": "RPSA"
+              }
+            }
+          ]
+        },
+        {
+          "name": "DOXYCYCLINE MONOHYDRATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "MRPL36"
+              }
+            },
+            {
+              "gene": {
+                "name": "RPSA"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP7"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP13"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP8"
+              }
+            }
+          ]
+        },
+        {
+          "name": "DOXYCYCLINE ANHYDROUS",
+          "interactions": [
+            {
+              "gene": {
+                "name": "ABCB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "FEN1"
+              }
+            },
+            {
+              "gene": {
+                "name": "XBP1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAPK14"
+              }
+            },
+            {
+              "gene": {
+                "name": "F2RL1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP8"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAZ"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAPK8"
+              }
+            },
+            {
+              "gene": {
+                "name": "NOS2"
+              }
+            },
+            {
+              "gene": {
+                "name": "ESR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "DHX33"
+              }
+            },
+            {
+              "gene": {
+                "name": "SOD1"
+              }
+            },
+            {
+              "gene": {
+                "name": "EHMT2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPP2CB"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP7"
+              }
+            },
+            {
+              "gene": {
+                "name": "MPO"
+              }
+            },
+            {
+              "gene": {
+                "name": "ITGAV"
+              }
+            },
+            {
+              "gene": {
+                "name": "DDX27"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC43A3"
+              }
+            },
+            {
+              "gene": {
+                "name": "TH"
+              }
+            }
+          ]
+        },
+        {
+          "name": "DOXYCYCLINE CALCIUM",
+          "interactions": [
+            {
+              "gene": {
+                "name": "MMP1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP8"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP13"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP7"
+              }
+            }
+          ]
+        },
+        {
+          "name": "DOXYCYCLINE HYDROCHLORIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "MMP8"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

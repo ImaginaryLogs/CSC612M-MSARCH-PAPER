@@ -1,0 +1,108 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "PIOGLITAZONE HYDROCHLORIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "GHRL"
+              }
+            },
+            {
+              "gene": {
+                "name": "YES1"
+              }
+            },
+            {
+              "gene": {
+                "name": "INS"
+              }
+            },
+            {
+              "gene": {
+                "name": "THBS1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPARG"
+              }
+            },
+            {
+              "gene": {
+                "name": "GFAP"
+              }
+            },
+            {
+              "gene": {
+                "name": "G6PD"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C9"
+              }
+            },
+            {
+              "gene": {
+                "name": "HSPA4"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "TRPM3"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC2A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTPRD"
+              }
+            },
+            {
+              "gene": {
+                "name": "LPL"
+              }
+            },
+            {
+              "gene": {
+                "name": "TGFB1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "PIOGLITAZONE HYDROCHLORIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "NFE2L2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPARG"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

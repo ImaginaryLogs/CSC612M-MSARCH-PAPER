@@ -1,0 +1,53 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "BARICITINIB",
+          "interactions": [
+            {
+              "gene": {
+                "name": "JAK2"
+              }
+            },
+            {
+              "gene": {
+                "name": "JAK3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTK2B"
+              }
+            },
+            {
+              "gene": {
+                "name": "GAK"
+              }
+            },
+            {
+              "gene": {
+                "name": "AAK1"
+              }
+            },
+            {
+              "gene": {
+                "name": "BMP2K"
+              }
+            },
+            {
+              "gene": {
+                "name": "JAK1"
+              }
+            },
+            {
+              "gene": {
+                "name": "TYK2"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

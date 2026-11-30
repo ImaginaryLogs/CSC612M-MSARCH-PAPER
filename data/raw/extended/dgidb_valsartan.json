@@ -1,0 +1,23 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "VALSARTAN",
+          "interactions": [
+            {
+              "gene": {
+                "name": "AGTR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "AGT"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

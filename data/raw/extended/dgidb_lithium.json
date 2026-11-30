@@ -1,0 +1,280 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "LITHIUM CHLORIDE",
+          "interactions": []
+        },
+        {
+          "name": "LITHIUM SUCCINATE",
+          "interactions": []
+        },
+        {
+          "name": "LITHIUM CITRATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "IMPA1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GSK3B"
+              }
+            },
+            {
+              "gene": {
+                "name": "GSK3A"
+              }
+            }
+          ]
+        },
+        {
+          "name": "LITHIUM CARBONATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "IMPA1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GSK3A"
+              }
+            },
+            {
+              "gene": {
+                "name": "GSK3B"
+              }
+            }
+          ]
+        },
+        {
+          "name": "LITHIUM CITRATE",
+          "interactions": []
+        },
+        {
+          "name": "LITHIUM CATION",
+          "interactions": [
+            {
+              "gene": {
+                "name": "GFAP"
+              }
+            },
+            {
+              "gene": {
+                "name": "TNFRSF1B"
+              }
+            },
+            {
+              "gene": {
+                "name": "OR52J3"
+              }
+            },
+            {
+              "gene": {
+                "name": "MYO1H"
+              }
+            },
+            {
+              "gene": {
+                "name": "HTR2A"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAPK14"
+              }
+            },
+            {
+              "gene": {
+                "name": "CRY1"
+              }
+            },
+            {
+              "gene": {
+                "name": "IL1B"
+              }
+            },
+            {
+              "gene": {
+                "name": "GADL1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "BCR"
+              }
+            },
+            {
+              "gene": {
+                "name": "EPHX2"
+              }
+            },
+            {
+              "gene": {
+                "name": "INPP1"
+              }
+            },
+            {
+              "gene": {
+                "name": "TPH1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRAMD1B"
+              }
+            },
+            {
+              "gene": {
+                "name": "ADCY1"
+              }
+            },
+            {
+              "gene": {
+                "name": "FAM177A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "IMPA1"
+              }
+            },
+            {
+              "gene": {
+                "name": "FKBP5"
+              }
+            },
+            {
+              "gene": {
+                "name": "RABEP1"
+              }
+            },
+            {
+              "gene": {
+                "name": "OR52E2"
+              }
+            },
+            {
+              "gene": {
+                "name": "NTS"
+              }
+            },
+            {
+              "gene": {
+                "name": "ASIC2"
+              }
+            },
+            {
+              "gene": {
+                "name": "LMO2"
+              }
+            },
+            {
+              "gene": {
+                "name": "NTRK2"
+              }
+            },
+            {
+              "gene": {
+                "name": "BDNF"
+              }
+            },
+            {
+              "gene": {
+                "name": "OR52J2P"
+              }
+            },
+            {
+              "gene": {
+                "name": "DRD2"
+              }
+            },
+            {
+              "gene": {
+                "name": "HSPA4"
+              }
+            },
+            {
+              "gene": {
+                "name": "MPO"
+              }
+            },
+            {
+              "gene": {
+                "name": "ADCY2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SST"
+              }
+            },
+            {
+              "gene": {
+                "name": "HTR1B"
+              }
+            },
+            {
+              "gene": {
+                "name": "CAMK2G"
+              }
+            },
+            {
+              "gene": {
+                "name": "SH2B1"
+              }
+            },
+            {
+              "gene": {
+                "name": "FAS"
+              }
+            },
+            {
+              "gene": {
+                "name": "GNRH1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CREB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNG2"
+              }
+            },
+            {
+              "gene": {
+                "name": "MYC"
+              }
+            },
+            {
+              "gene": {
+                "name": "NFE2L2"
+              }
+            },
+            {
+              "gene": {
+                "name": "FAM178B"
+              }
+            },
+            {
+              "gene": {
+                "name": "GSK3B"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

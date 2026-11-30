@@ -139,18 +139,38 @@ def test_reports_device_timings_and_counters(platform) -> None:
     assert result.extra["t_solve_wall"] >= result.t_kernel
 
 
-def test_v2_refuses_an_instance_too_big_for_shared_memory() -> None:
+def test_v2_runs_the_proposals_sizes_with_g_in_shared_memory() -> None:
     """!
-    @brief Each v2 chain keeps g and its team in a block's shared memory; a bigger n is
-           a ValueError (before any work, so the zero matrix is never read).
+    @brief v2 keeps g in shared memory at the proposal's sizes; past what fits there it
+           leaves g in global memory. tests/sa_cuda_test.cpp checks that second path
+           against the C code, and that an n above v2_max_n() is refused.
     """
-    max_n = module_4_cuda.v2_max_n()
-    assert max_n >= 2048
-    n = max_n + 1
-    inst = Instance(id="too-big", n=n, k=3, lam=1.0, w=np.zeros(n, np.float32),
-                    P=np.zeros((n, n), np.float32))
-    with pytest.raises(ValueError, match="shared memory"):
-        run_module(inst, _config("cuda_v2", chains=1, sweeps=1))
+    assert module_4_cuda.v2_max_n() >= 2048
+    result = run_module(synthetic_instance(2048, 5, seed=1), _config("cuda_v2", chains=4, sweeps=1))
+    assert result.extra["g_in_shared"] is True
+
+
+def test_cuda_warp_is_another_name_for_cuda_v2() -> None:
+    inst = synthetic_instance(40, 5, seed=3)
+    alias = run_module(inst, _config("cuda_warp", trace_steps=500))
+    own = run_module(inst, _config("cuda_v2", trace_steps=500))
+    assert alias.platform == "cuda_v2" and alias.extra["chains_per_block"] == 4
+    assert (alias.best, alias.e_solver, alias.accepts) == (own.best, own.e_solver, own.accepts)
+    assert alias.extra["trace"] == own.extra["trace"]
+
+
+@pytest.mark.parametrize("platform", GPU_PLATFORMS)
+def test_optimal_on_the_real_21_drug_data(platform: str) -> None:
+    """!@brief The cached real instance (n = 21, k = 7) against exhaustive search."""
+    vd = pytest.importorskip("viz_data")
+    if "no_pk_genes" not in vd.datasets():
+        pytest.skip("dataset no_pk_genes is not cached")
+    inst = vd.load_inputs("no_pk_genes", k=7).instance
+    result = run_module(inst, _config(platform, chains=256, sweeps=100, T0=1.0, T1=0.01))
+    oracle = Validator().brute_force(inst)
+    assert Validator().grade(inst, result).valid
+    assert result.best == sorted(oracle.best)
+    assert result.e_solver == pytest.approx(oracle.e_solver, abs=1e-9)
 
 
 @pytest.mark.parametrize("platform", GPU_PLATFORMS)

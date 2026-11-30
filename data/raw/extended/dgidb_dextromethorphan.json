@@ -1,0 +1,253 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "DEXTROMETHORPHAN/QUINIDINE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CYP2D6"
+              }
+            }
+          ]
+        },
+        {
+          "name": "DEXTROMETHORPHAN POLISTIREX",
+          "interactions": [
+            {
+              "gene": {
+                "name": "GRIN2A"
+              }
+            },
+            {
+              "gene": {
+                "name": "SIGMAR1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "DEXTROMETHORPHAN HYDROBROMIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GCG"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A"
+              }
+            },
+            {
+              "gene": {
+                "name": "TBX21"
+              }
+            },
+            {
+              "gene": {
+                "name": "ERCC6"
+              }
+            }
+          ]
+        },
+        {
+          "name": "DEXTROMETHORPHAN HYDROBROMIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "SIGMAR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN2A"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2D6"
+              }
+            }
+          ]
+        },
+        {
+          "name": "DEXTROMETHORPHAN POLISTIREX",
+          "interactions": [
+            {
+              "gene": {
+                "name": "OPRM1"
+              }
+            },
+            {
+              "gene": {
+                "name": "SIGMAR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "TCF20"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN3A"
+              }
+            },
+            {
+              "gene": {
+                "name": "NCF4"
+              }
+            },
+            {
+              "gene": {
+                "name": "PGRMC1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NCF1"
+              }
+            },
+            {
+              "gene": {
+                "name": "OPRK1"
+              }
+            },
+            {
+              "gene": {
+                "name": "OPRD1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA4"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYBB"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNB2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA3"
+              }
+            },
+            {
+              "gene": {
+                "name": "TAS2R1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2D6"
+              }
+            },
+            {
+              "gene": {
+                "name": "RAC1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNB4"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN2C"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYBA"
+              }
+            },
+            {
+              "gene": {
+                "name": "SMDT1"
+              }
+            },
+            {
+              "gene": {
+                "name": "RAC2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A5"
+              }
+            },
+            {
+              "gene": {
+                "name": "SEPTIN3"
+              }
+            },
+            {
+              "gene": {
+                "name": "NCF2"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA7"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC6A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PHETA2"
+              }
+            },
+            {
+              "gene": {
+                "name": "IP6K2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC6A4"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
