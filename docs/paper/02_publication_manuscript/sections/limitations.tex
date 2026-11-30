@@ -6,6 +6,7 @@
 \begin{itemize}
 \item \textbf{Incomplete interactome.} Well-studied proteins have more known interactions, which pulls their drugs closer to everything. The degree-matched $z$-score reduces this bias but does not remove it. We used a 625-gene STRING subnetwork, not a genome-wide interactome.
 \item \textbf{The scoring rule is a proxy.} Complementary exposure was found in hypertension and cancer \cite{cheng2019combinations}; we assume it carries over to AD. The objective does not predict efficacy, synergy or safety, and the literature check found no association with clinical co-testing.
+\item \textbf{Synthetic instances are harder than real ones.} Our scaling instances draw a penalty for every pair, while the real $P$ is about 8\% nonzero. Dense random penalties create many local optima, which understates every local-search method at large $n$ (most of all the decomposition, but also SA's success per run). Synthetic instances at realistic density (\texttt{synthetic\_instance(..., density=0.08)}) should be used alongside the dense ones.
 \item \textbf{Small instances and few seeds.} Real instances have $n\le21$, and QAOA cells have 3--5 seeds. We report 95\% Wilson intervals, which are tens of points wide per cell, so only pooled rates support firm comparisons. The GPU SA study uses 20 seeds per setting.
 \item \textbf{Simulated quantum computer.} Results show answer quality on a noise-free simulator, not performance on hardware, and no speed advantage.
 \item \textbf{Hardware.} Speedups are specific to the machines in \cref{tab:hw}.

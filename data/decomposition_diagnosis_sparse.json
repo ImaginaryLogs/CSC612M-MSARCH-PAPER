@@ -1,0 +1,153 @@
+{
+ "landscape": [
+  {
+   "instance": "real no_pk_genes",
+   "n": 21,
+   "p_nonzero": 0.08095238095238096,
+   "local_optima": 1,
+   "descents_to_optimum": 1.0
+  },
+  {
+   "instance": "synthetic n=21, dense",
+   "n": 21,
+   "p_nonzero": 1.0,
+   "local_optima": 5,
+   "descents_to_optimum": 0.282
+  },
+  {
+   "instance": "synthetic n=21, 8%",
+   "n": 21,
+   "p_nonzero": 0.047619047619047616,
+   "local_optima": 1,
+   "descents_to_optimum": 1.0
+  },
+  {
+   "instance": "synthetic n=32, dense",
+   "n": 32,
+   "p_nonzero": 1.0,
+   "local_optima": 11,
+   "descents_to_optimum": 0.112
+  },
+  {
+   "instance": "synthetic n=32, 8%",
+   "n": 32,
+   "p_nonzero": 0.07258064516129033,
+   "local_optima": 1,
+   "descents_to_optimum": 1.0
+  },
+  {
+   "instance": "synthetic n=64, dense",
+   "n": 64,
+   "p_nonzero": 1.0,
+   "local_optima": 63,
+   "descents_to_optimum": 0.072
+  },
+  {
+   "instance": "synthetic n=64, 8%",
+   "n": 64,
+   "p_nonzero": 0.07341269841269842,
+   "local_optima": 1,
+   "descents_to_optimum": 1.0
+  },
+  {
+   "instance": "synthetic n=128, dense",
+   "n": 128,
+   "p_nonzero": 1.0,
+   "local_optima": 141,
+   "descents_to_optimum": 0.056
+  },
+  {
+   "instance": "synthetic n=128, 8%",
+   "n": 128,
+   "p_nonzero": 0.07726377952755906,
+   "local_optima": 1,
+   "descents_to_optimum": 1.0
+  }
+ ],
+ "decomposition": [
+  {
+   "n": 64,
+   "density": 1.0,
+   "config": "base (m=10)",
+   "optimal": 1,
+   "runs": 20
+  },
+  {
+   "n": 64,
+   "density": 1.0,
+   "config": "improved",
+   "optimal": 14,
+   "runs": 20
+  },
+  {
+   "n": 64,
+   "density": 0.08,
+   "config": "base (m=10)",
+   "optimal": 15,
+   "runs": 20
+  },
+  {
+   "n": 64,
+   "density": 0.08,
+   "config": "improved",
+   "optimal": 20,
+   "runs": 20
+  },
+  {
+   "n": 128,
+   "density": 1.0,
+   "config": "base (m=10)",
+   "optimal": 0,
+   "runs": 20
+  },
+  {
+   "n": 128,
+   "density": 1.0,
+   "config": "improved",
+   "optimal": 15,
+   "runs": 20
+  },
+  {
+   "n": 128,
+   "density": 0.08,
+   "config": "base (m=10)",
+   "optimal": 20,
+   "runs": 20
+  },
+  {
+   "n": 128,
+   "density": 0.08,
+   "config": "improved",
+   "optimal": 20,
+   "runs": 20
+  },
+  {
+   "n": 256,
+   "density": 1.0,
+   "config": "base (m=10)",
+   "optimal": 0,
+   "runs": 20
+  },
+  {
+   "n": 256,
+   "density": 1.0,
+   "config": "improved",
+   "optimal": 7,
+   "runs": 20
+  },
+  {
+   "n": 256,
+   "density": 0.08,
+   "config": "base (m=10)",
+   "optimal": 9,
+   "runs": 20
+  },
+  {
+   "n": 256,
+   "density": 0.08,
+   "config": "improved",
+   "optimal": 20,
+   "runs": 20
+  }
+ ]
+}

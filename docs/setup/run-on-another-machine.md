@@ -193,7 +193,7 @@ uv run python python/summary_study.py --extended --fresh \
     --max-qubits 30 --circuit-n 12,16,20,22,24,26,28,30
 ```
 
-Each extra qubit roughly **doubles** the time of one circuit. On the laptop, one 24-qubit circuit took about 2 min, so 30 qubits can take an hour or more per run even on a fast GPU. If the study is too slow, stop it (Ctrl-c) and rerun with a shorter `--circuit-n` (e.g. up to 28).
+Each extra qubit roughly **doubles** the time of one circuit. Calibration from the laptop (RTX 3050 Ti, 4 GB): a full 24-qubit solve took about 3 min, and at 27 qubits one circuit evaluation took about 3.5 s, so a full solve (about 450 evaluations) takes about 26 min. Thirty qubits is 8× that per evaluation, so expect hours per run unless the GPU is much faster. If the study is too slow, stop it (Ctrl-c) and rerun with a shorter `--circuit-n` (e.g. up to 28).
 
 Writes `data/summary_ext_report.md` and `docs/figures/71_scaling_ext.*`.
 
@@ -204,6 +204,17 @@ uv run python python/qaoa_improvements_study.py --fresh
 ```
 
 Writes `data/qaoa_improvements_report.md` and `docs/figures/54_qaoa_improvements.*`.
+
+### 4.4b The same scaling at realistic sparsity (≈ 2–3 h)
+
+The synthetic instances above put a penalty on **every** drug pair. The real data has only about 8% nonzero pairs, and that makes the problem much easier for local search (`data/decomposition_diagnosis_report.md`). Repeat the extended study at the real density, using the same `--max-qubits` / `--circuit-n` as in 4.3:
+
+```sh
+uv run python python/summary_study.py --extended --fresh --density 0.08 \
+    --max-qubits 30 --circuit-n 12,16,20,22,24,26,28,30
+```
+
+Writes `data/summary_ext_d0.08_report.md` and `docs/figures/71_scaling_ext_d0.08.*`. It does not touch the dense results from 4.3.
 
 ### 4.5 Nsight profiling of the CUDA SA kernels (≈ 5 min)
 

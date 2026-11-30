@@ -42,7 +42,7 @@ The **should-have**/**optional** tier, built only once Phase 1's reference exist
 - [x] **Target: Nov 29** — CUDA SA v2 (warp per chain), platform `cuda_warp`, same T7 checks *(2026-11-30)*
   - [x] Throughput / time-to-answer / energy (nvidia-smi) study: `python/bench_cuda_sa.py`, `python/gpu_energy.py` → `data/cuda_sa_report.md`, figures `60–61` *(2026-11-30)*
   - [ ] Nsight profiling: `scripts/profile_nsight.sh` + `python/nsight_summary.py`. Tools installed (`nsys` 2026.5, `ncu` 2026.4, pacman `extra`) *(2026-11-30)*
-    - [ ] **queued**: `scripts/profile_nsight.sh --nsys-only` (works as a normal user) — after the extended study frees the GPU
+    - [x] Nsight Systems: `docs/profiling/nsight_systems_summary.md` — kernels 99.93% of GPU time, transfers 4.5 ms, v2 7.8x faster than v1; in the paper *(2026-11-30)*
     - [ ] `ncu` part: blocked by `ERR_NVGPUCTRPERM` (driver `RmProfilingAdminOnly: 1`). Either run `sudo -E scripts/profile_nsight.sh --ncu-only`, or set `options nvidia NVreg_RestrictProfilingToAdminUsers=0` in `/etc/modprobe.d/nvidia-prof.conf` and reboot
 - [x] **Target: Nov 29** — QAOA for `n` up to 24; study the effect of `lambda` on the chosen combination — n = 24 done (one circuit, ~2 min; decomposition, seconds). λ study: `python/qaoa_lambda_study.py`, `data/qaoa_lambda_report.md`, figure `53_qaoa_lambda` (140 runs, both real datasets, k ∈ {2, 3}, λ ∈ {0.5…5}). The exact team does not change across λ ∈ [0.5, 5]. Decomposed QAOA finds it in 100% of runs, one full circuit in 37% (0% at n = 16, k = 3, where only ~0–1% of shots are valid) *(2026-11-26)*
 - [x] **Target: Nov 29** — large-instance speed tests: scalar vs CUDA v1/v2 for n up to 2048 and R up to 16384 (`data/cuda_sa_report.md`); AVX2 measured separately on Windows (`docs/modules/sa-avx2.md`) *(2026-11-30)*
@@ -63,7 +63,11 @@ The **should-have**/**optional** tier, built only once Phase 1's reference exist
   - [x] 95% Wilson intervals on every success rate: `stats_util.wilson()`, in `benchmark_analysis.time_to_answer()` (`p_lo`, `p_hi`, `t_answer_lo`, `t_answer_hi`), the decomposition, λ, ablation, GPU-SA and summary reports, and the paper *(2026-11-30)*
   - [x] All-modules-vs-exact-CPU table at λ = 2 with measured scaling in n and k (`python/summary_study.py`, `data/summary_report.md`, figure `70_scaling`) *(2026-11-30)*
   - [x] Pipeline diagram (TikZ), AVX2 `ymm` listing, AVX2 speedup figure (`python/plot_avx2.py`, `43_avx2_speedup`), dataset definitions ("no PK genes" = 65 CYP/UGT/ABC/SLC/ALB/FMO5 genes removed) *(2026-11-30)*
-  - [ ] Extended study: 20 SA seeds, n up to 256, real k = 2–7, XY variants (`summary_study.py --extended`) — **running**; then add its table to the paper
+  - [x] Extended study (laptop): 20 SA seeds, n up to 256, real k = 2–7, XY variants, 6,604 runs (`data/summary_ext_report.md`, figure `71_scaling_ext`); paper Table IV now uses it — CUDA SA v2 17,200x over exact CPU at n = 256 *(2026-11-30)*
+  - [ ] Same studies on the friend's WSL machine (main machine from now on): `docs/setup/run-on-another-machine.md`; compare with the laptop results
+  - [x] Why decomposition drops to 0% at large n (`python/decomposition_diagnosis.py`, `data/decomposition_diagnosis_report.md`): not QAOA — (1) window coverage (base run sees 11% of drugs at n = 256), (2) dense random synthetic P makes a rugged landscape (141 local optima at n = 128 vs 1 for the real 8%-dense P). At realistic density the improved decomposition is 100% up to n = 256. In the paper's discussion and limitations *(2026-11-30)*
+  - [ ] Scaling at realistic density: `summary_study.py --extended --density 0.08` (runbook step 4.4b, friend's machine)
+  - [x] `ModuleConfig.qaoa_max_qubits` checked: a 27-qubit XY circuit ran on the 4 GB laptop GPU (100% valid shots) *(2026-11-30)*
   - [x] Confirmed from the full texts (`docs/refs/`) that Wu et al. 2023 (CSBJ) and Funari et al. 2025 (Biotechnol. Rep.) rank single drugs only; bib entries completed *(2026-11-30)*
   - [x] XY mixer + decomposition search results in the paper (`data/qaoa_improvements_report.md`, figure `54`) *(2026-11-30)*
   - [ ] Nsight results; acknowledgment

@@ -266,7 +266,10 @@ DecomposedReport DecomposedSolver::solve(const Qubo& qubo, GlobalState start) co
         const auto subs = decomposer_->split(qubo, out.state, round);
         std::vector<SolveReport> reports;
         reports.reserve(subs.size());
-        for (const auto& sub : subs) reports.push_back(inner_.solve(sub.qubo));
+        for (const auto& sub : subs) {
+            reports.push_back(inner_.solve(sub.qubo));
+            out.windows.push_back(sub.qubo.var_map);  // parent indices of the window's free variables
+        }
         const bool changed = merger_->merge(qubo, subs, reports, out.state);
         out.round_energies.push_back(out.state.energy);
         out.reports.insert(out.reports.end(), reports.begin(), reports.end());

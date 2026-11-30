@@ -106,6 +106,7 @@ QUICK = False  ##< --quick: a few sizes only, to check the script
 EXT = False  ##< --extended: more seeds, n up to 256, real k = 2..7, XY variants (separate files)
 CIRCUIT_N: tuple[int, ...] | None = None  ##< --circuit-n: override the one-circuit n sweep (k = 5)
 MAX_QUBITS: int | None = None  ##< --max-qubits: ModuleConfig.qaoa_max_qubits for the one-circuit runs
+DENSITY = 1.0  ##< --density: share of nonzero P pairs in the synthetic instances (real data: ~0.08)
 
 
 def _warm(fn, seconds: float = 0.3) -> None:
@@ -123,9 +124,9 @@ def _instances(part: str):
     if part == "scale_n":
         ns = (16, 24, 32) if QUICK else ((16, 24, 32, 48, 64, 96, 128, 192, 256) if EXT
                                          else (16, 24, 32, 48, 64, 96, 128))
-        return [synthetic_instance(n, 5, lam=LAMBDA, seed=21) for n in ns]
+        return [synthetic_instance(n, 5, lam=LAMBDA, seed=21, density=DENSITY) for n in ns]
     ks = (2, 3, 4) if QUICK else (2, 3, 4, 5, 6, 7, 8)
-    return [synthetic_instance(32, k, lam=LAMBDA, seed=21) for k in ks]
+    return [synthetic_instance(32, k, lam=LAMBDA, seed=21, density=DENSITY) for k in ks]
 
 
 def run_part(part: str, sa_seeds: int, cpu_modules: list[str], classical_only: bool = False) -> None:
@@ -179,7 +180,7 @@ def run_part(part: str, sa_seeds: int, cpu_modules: list[str], classical_only: b
         sizes = [(n, 5) for n in n_sweep] \
             if part == "scale_n" else [(16, k) for k in ((2, 3, 4) if QUICK else (2, 3, 4, 5, 6))]
         for n, k in sizes:
-            inst = synthetic_instance(n, k, lam=LAMBDA, seed=21)
+            inst = synthetic_instance(n, k, lam=LAMBDA, seed=21, density=DENSITY)
             _warm(lambda: run_module(inst, ModuleConfig(platform="exact_cpu")))
             for rep in range(5):
                 _record(part, "exact CPU", inst, run_module(inst, ModuleConfig(platform="exact_cpu")), rep=rep)
@@ -350,7 +351,7 @@ def _figure(pi: pd.DataFrame) -> None:
         return
     fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.4))
     marks = dict(zip(ORDER, "os^vDP*hXd"))
-    top = 3e2  # where "never reached the optimum" points are drawn
+    top = 5e3  # where "never reached the optimum" points are drawn (above every finite TTS99 measured)
     for ax, part, x in ((axes[0], "scale_n", "n"), (axes[1], "scale_k", "k")):
         sub = pi[pi["part"] == part]
         for module in ORDER:
@@ -371,7 +372,8 @@ def _figure(pi: pd.DataFrame) -> None:
             ax.set_xscale("log")
             ticks = sorted(sub["n"].unique())
             ax.set_xticks(ticks)
-            ax.set_xticklabels([str(int(t)) for t in ticks], fontsize=7)
+            shown = {12, 16, 24, 32, 48, 64, 128, 256}  # skip crowded labels (20, 22, 96, 192)
+            ax.set_xticklabels([str(int(t)) if int(t) in shown else "" for t in ticks], fontsize=7)
             ax.minorticks_off()
         ax.set_xlabel("n drugs (k = 5)" if x == "n" else "k (n = 32; QAOA circuit n = 16)")
         ax.set_ylabel("time to answer, 99% (s)")
@@ -394,12 +396,15 @@ def main() -> None:
                     help="comma list overriding the one-circuit n sweep (k = 5), e.g. 12,16,20,24,26,28,30")
     ap.add_argument("--max-qubits", type=int, default=None,
                     help="widest single circuit (ModuleConfig.qaoa_max_qubits); 2^n x 8 bytes must fit the GPU")
+    ap.add_argument("--density", type=float, default=1.0,
+                    help="share of nonzero penalty pairs in the synthetic instances (1 = dense, the default; "
+                         "the real data is about 0.08); < 1 writes data/summary[_ext]_d<density>_*")
     ap.add_argument("--extended", action="store_true",
                     help="more seeds, n up to 256, real k = 2..7, XY variants; writes data/summary_ext_*")
     ap.add_argument("--redo-classical", action="store_true",
                     help="drop and rerun the exact and SA runs only; keep the QAOA runs")
     args = ap.parse_args()
-    global QUICK, EXT, RUNS, REPORT, FIG_NAME, CIRCUIT_N, MAX_QUBITS
+    global QUICK, EXT, RUNS, REPORT, FIG_NAME, CIRCUIT_N, MAX_QUBITS, DENSITY
     QUICK = args.quick
     CIRCUIT_N = tuple(int(v) for v in args.circuit_n.split(",")) if args.circuit_n else None
     MAX_QUBITS = args.max_qubits
@@ -410,6 +415,12 @@ def main() -> None:
         FIG_NAME = "71_scaling_ext"
         if args.seeds == 10:
             args.seeds = 20
+    DENSITY = args.density
+    if DENSITY < 1.0:  # separate files, so dense and sparse studies never mix
+        tag = f"_d{DENSITY:g}"
+        RUNS = RUNS.with_name(RUNS.name.replace("_runs", f"{tag}_runs"))
+        REPORT = REPORT.with_name(REPORT.name.replace("_report", f"{tag}_report"))
+        FIG_NAME = FIG_NAME + tag
     if not args.report:
         if gpu_energy.on_ac_power() is False and not args.allow_battery:
             sys.exit("on battery power: timings would be wrong. Plug in, or pass --allow-battery")

@@ -405,7 +405,7 @@ def build_instance(drugs: list[Drug], graph_edges: list[tuple[str, str]], ad_mod
     )
 
 
-def synthetic_instance(n: int, k: int, lam: float = 1.0, seed: int = 0) -> Instance:
+def synthetic_instance(n: int, k: int, lam: float = 1.0, seed: int = 0, density: float = 1.0) -> Instance:
     """!
     @brief A random instance with the shape and value ranges build_instance() produces, for
            running and timing the solvers at sizes the curated candidate list can't reach
@@ -416,20 +416,31 @@ def synthetic_instance(n: int, k: int, lam: float = 1.0, seed: int = 0) -> Insta
     @param k Team size, 0 <= k <= n.
     @param lam Weight on the overlap penalty.
     @param seed RNG seed; the same (n, seed) always gives the same instance.
-    @return An Instance with id "synthetic_n{n}_k{k}_seed{seed}" and placeholder drug ids.
+    @param density Share of drug pairs with a nonzero penalty (1.0 = every pair, the default
+           and all earlier studies). The real instances have about 8% nonzero pairs, and that
+           sparsity matters: dense random P makes a rugged landscape with many local optima
+           (data/decomposition_diagnosis_report.md). The kept pairs are drawn from a separate
+           stream, so the rewards and the kept penalties equal the density = 1 instance's.
+    @return An Instance with id "synthetic_n{n}_k{k}_seed{seed}" (plus "_d{density}" when
+            density < 1) and placeholder drug ids.
     @see docs/modules/data-collectors.md
     """
     if n < 1:
         raise ValueError(f"a synthetic instance needs at least 1 drug, got n={n}")
     if not 0 <= k <= n:
         raise ValueError(f"need 0 <= k <= n, got n={n}, k={k}")
+    if not 0.0 < density <= 1.0:
+        raise ValueError(f"density must be in (0, 1], got {density}")
     rng = np.random.default_rng(seed)
     w = (0.1 + 0.9 * rng.random(n)).astype(np.float32)
     upper = np.triu(rng.random((n, n)), 1)
+    if density < 1.0:
+        keep = np.random.default_rng([seed, 0x5EED]).random((n, n)) < density
+        upper = np.where(np.triu(keep, 1), upper, 0.0)
     P = (upper + upper.T).astype(np.float32)
     return Instance(
-        id=f"synthetic_n{n}_k{k}_seed{seed}",
+        id=f"synthetic_n{n}_k{k}_seed{seed}" + (f"_d{density:g}" if density < 1.0 else ""),
         n=n, k=k, lam=lam, w=w, P=P,
         drug_ids=[f"synthetic_{i}" for i in range(n)],
-        sources={"synthetic": True, "seed": seed},
+        sources={"synthetic": True, "seed": seed, "density": density},
     )

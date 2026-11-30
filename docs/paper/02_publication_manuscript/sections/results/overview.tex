@@ -2,41 +2,42 @@
 \subsection{Overview: every module against the exact CPU solver}
 \label{sec:overview}
 
-\Cref{tab:summary} compares all modules against \texttt{exact\_cpu} on one machine (the laptop in \cref{tab:hw}, on AC power) at a fixed $\lambda=2$. This is the smallest $\lambda$ at which same-mechanism pairs fall to the bottom of the ranking, and the optimal team is the same for every $\lambda\in[0.5,5]$. Exact solvers are scored by their median time. Heuristics are scored by TTS99 at their best setting of a small grid (SA: $R$ chains $\times$ $S$ sweeps, 10 seeds each; QAOA: 3--5 seeds). Speedup is $t(\texttt{exact\_cpu})/\mathrm{TTS99}$. Measured growth is the fitted slope of $\log t$ against $\log n$ (synthetic, $k=5$, $n=16$--$128$) and against $k$ (synthetic, $n=32$, $k=2$--$8$) (\cref{fig:scaling}).
+\Cref{tab:summary} compares all modules against \texttt{exact\_cpu} on one machine (the laptop in \cref{tab:hw}, on AC power, 6{,}604 runs) at a fixed $\lambda=2$. This is the smallest $\lambda$ at which same-mechanism pairs fall to the bottom of the ranking, and the optimal team is the same for every $\lambda\in[0.5,5]$. Exact solvers are scored by their median time. Heuristics are scored by TTS99 at their best setting of a small grid (SA: $R$ chains $\times$ $S$ sweeps, 20 seeds each; decomposition: 10 seeds; single circuits and the improved decomposition: 3 seeds). Speedup is $t(\texttt{exact\_cpu})/\mathrm{TTS99}$. Measured growth is the fitted slope of $\log t$ against $\log n$ (synthetic, $k=5$, $n=16$--$256$; single circuits $n=12$--$24$) and against $k$ (synthetic, $n=32$, $k=2$--$8$; single circuits at $n=16$) (\cref{fig:scaling}). The full per-instance tables, including real instances for every $k=2$--$7$, are in \texttt{data/summary\_ext\_report.md}.
 
 \begin{table*}[t]
 \centering
-\small
 \caption{All modules against the exact CPU solver, $\lambda=2$, RTX 3050 Ti Laptop GPU and one Ryzen 5 5600H core. Cells: time to answer with 99\% confidence (TTS99), and speedup over \texttt{exact\_cpu} in parentheses. ``never'': no run reached the optimum. $^\dagger$AVX2 is Windows-only and was not run on this machine; its cells are the scalar time divided by the AVX2/scalar ratio of 2.2--3.7$\times$ measured on the Core Ultra 7 at $n\ge64$, an optimistic estimate at $n=21$.}
 \label{tab:summary}
 \footnotesize
-\setlength{\tabcolsep}{3pt}
+\setlength{\tabcolsep}{2.2pt}
 \begin{tabular}{l lll ll l}
 \toprule
  & \multicolumn{3}{c}{TTS99 (speedup vs.\ exact CPU)} & \multicolumn{2}{c}{measured growth} & \\
 \cmidrule(lr){2-4}\cmidrule(lr){5-6}
-Module & $n{=}21$, $k{=}3$ (real) & $n{=}21$, $k{=}7$ (real) & $n{=}128$, $k{=}5$ & in $n$ & per $+1$ $k$ & cost per run \\
+Module & $n{=}21$, $k{=}3$ (real) & $n{=}21$, $k{=}7$ (real) & $n{=}256$, $k{=}5$ & in $n$ & per $+1$ $k$ & cost per run \\
 \midrule
-Exact, CPU (baseline) & 18.2 $\mu$s (1) & 2.97 ms (1) & 2.48 s (1) & $n^{5.0}$ & $\times 6.2$ & $O\!\left(\binom{n}{k}k^2\right)$ \\
-Exact, CUDA & 91.1 $\mu$s (0.20) & 155 $\mu$s (19) & 140 ms (18) & $n^{4.3}$ & $\times 2.9$ & $O\!\left(\binom{n}{k}k^2/P\right)$ \\
-SA, scalar & 67.1 $\mu$s (0.27) & 126 $\mu$s (24) & 9.03 ms (275) & $n^{2.1}$ & $\times 1.1$ & $O\!\left(n^2 + RSn(1+an)\right)$ \\
-SA, AVX2$^\dagger$ & 18--31 $\mu$s (0.6--1.0) & 34--57 $\mu$s (52--87) & 2.4--4.1 ms (600--1000) & --- & --- & $O\!\left(n^2 + RSn(1+an/8)\right)$ \\
-SA, CUDA v1 & 238 $\mu$s (0.08) & 272 $\mu$s (11) & --- & --- & --- & $O\!\left(Sn(1+an)\right)$ per chain$^\S$ \\
-SA, CUDA v2 & 96.3 $\mu$s (0.19) & 99.3 $\mu$s (30) & 558 $\mu$s (4{,}450) & $n^{0.8}$ & $\times 1.0$ & $O\!\left(Sn(1+an/32)\right)$ per chain$^\S$ \\
-QAOA, one circuit & never (0/3) & never (0/3) & n/a ($>26$ qubits) & $\times1.25$/drug$^\ddagger$ & $\times 1.0^\ddagger$ & $O\!\left(E\,p\,n^2\,2^n\right)$ \\
-Sub-QUBO decomposition & 3.2 s ($6\times10^{-6}$) & 58.7 s ($5\times10^{-5}$) & never (0/5) & $n^{0.0}$ per run$^\ddagger$ & $\times 1.15^\ddagger$ & $O\!\left(r\,(E\,p\,m^2\,2^m + nm)\right)$ \\
+Exact, CPU (baseline) & 10.7 $\mu$s (1) & 2.98 ms (1) & 75.5 s (1) & $n^{4.9}$ & $\times 6.0$ & $O\!\left(\binom{n}{k}k^2\right)$ \\
+Exact, CUDA & 65.5 $\mu$s (0.16) & 185 $\mu$s (16) & 4.76 s (16) & $n^{4.2}$ & $\times 2.7$ & $O\!\left(\binom{n}{k}k^2/P\right)$ \\
+SA, scalar & 55.3 $\mu$s (0.19) & 88.6 $\mu$s (34) & 43.7 ms (1{,}730) & $n^{2.0}$ & $\times 1.2$ & $O\!\left(n^2 + RSn(1+an)\right)$ \\
+SA, AVX2$^\dagger$ & 15--25 $\mu$s (0.4--0.7) & 24--40 $\mu$s (74--124) & 12--20 ms (3.8--6.4k) & --- & --- & $O\!\left(n^2 + RSn(1+an/8)\right)$ \\
+SA, CUDA v1 & 234 $\mu$s (0.05) & 277 $\mu$s (11) & --- & --- & --- & $O\!\left(Sn(1+an)\right)$ per chain$^\S$ \\
+SA, CUDA v2 & 98.8 $\mu$s (0.11) & 101 $\mu$s (30) & 4.39 ms (17{,}200) & $n^{1.4}$ & $\times 0.9$ & $O\!\left(Sn(1+an/32)\right)$ per chain$^\S$ \\
+QAOA, one circuit & never (0/3) & never (0/3) & n/a ($>26$ qubits) & $\times1.47$/drug$^\ddagger$ & $\times1.0^\ddagger$ & $O\!\left(E\,p\,n^2\,2^n\right)$ \\
+QAOA XY, one circuit & 5.45 s ($2\times10^{-6}$) & 42.9 s ($7\times10^{-5}$) & n/a ($>26$ qubits) & $\times1.43$/drug$^\ddagger$ & $\times1.0^\ddagger$ & $O\!\left(E\,p\,(\mathrm{nnz}(P){+}n)\,2^n\right)$ \\
+Sub-QUBO decomposition & 3.35 s ($3\times10^{-6}$) & 25.1 s ($1\times10^{-4}$) & never (0/10) & $n^{0.2}$/run$^\ddagger$ & $\times 1.16^\ddagger$ & $O\!\left(r\,(E\,p\,m^2\,2^m + nm)\right)$ \\
+Decomposition, XY + search & 34.7 s ($3\times10^{-7}$) & 67.1 s ($4\times10^{-5}$) & not run (33\% at $n{=}128$) & $n^{0.1}$/run$^\ddagger$ & --- & $s\,(\kappa{+}1)\times$ the row above$^\P$ \\
 \bottomrule
 \end{tabular}
 
 \vspace{2pt}
-\footnotesize $P$: GPU threads; $R$: chains; $S$: sweeps of $n$ proposals; $a$: acceptance rate; $E$: circuit evaluations ($\approx 450$ at $p=1$); $m$: window qubits (10--12); $r$: decomposition rounds. $^\S$The $R$ chains run in parallel. $^\ddagger$Time per run, since TTS99 is infinite wherever no run succeeds. One circuit: $n=12$--$20$ (optimal 100\%, 67\%, 0\%) and $k=2$--$6$ at $n=16$. Decomposition, random start: optimal in 80\%, 60\%, 20\%, 0\%, 20\%, 0\%, 0\% of runs at $n=16$, 24, 32, 48, 64, 96, 128. For SA, the runs needed ($1/p_{\mathrm{succ}}$) and the sweeps needed also grow with $n$; the measured exponents include this.
+\footnotesize $P$: GPU threads; $R$: chains; $S$: sweeps of $n$ proposals; $a$: acceptance rate; $E$: circuit evaluations ($\approx 450$ at $p=1$); $m$: window qubits (10--12); $r$: decomposition rounds; $s$: restarts (2); $\kappa$: kicks (5). $^\P$With the XY circuit's cost $E\,p\,(\mathrm{nnz}(P){+}m)\,2^m$ per window. $^\S$The $R$ chains run in parallel. $^\ddagger$Time per run, since TTS99 is infinite wherever no run succeeds. One circuit, $n=12$--$24$ ($k=5$): standard optimal in 100\%, 67\%, 0\%, 0\%, 0\% of runs; XY in 100\% at every size. Decomposition, random start: optimal in 90\%, 60\%, 30\%, 0\%, 10\%, 0\%, 0\%, 0\%, 0\% at $n=16$, 24, 32, 48, 64, 96, 128, 192, 256; with XY windows and search, 100\%, 67\%, 33\%, 33\% at $n=16$, 32, 64, 128. For SA, the runs and sweeps needed also grow with $n$; the measured exponents include this.
 \end{table*}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.8\textwidth]{70_scaling.pdf}
-\caption{Time to answer with 99\% confidence against $n$ (left, $k=5$) and $k$ (right, $n=32$; the single QAOA circuit uses $n=16$), $\lambda=2$. Hollow markers on the dotted line: no run reached the optimum.}
+\includegraphics[width=0.8\textwidth]{71_scaling_ext.pdf}
+\caption{Time to answer with 99\% confidence against $n$ (left, $k=5$) and $k$ (right, $n=32$; the single QAOA circuits use $n=16$), $\lambda=2$. Hollow markers on the dotted line: no run reached the optimum.}
 \label{fig:scaling}
 \end{figure*}
 
-Three regimes stand out. \textbf{Small problems} ($n=21$, $k=3$; 1{,}330 teams): the exact CPU scan takes 18~$\mu$s and nothing beats it, because GPU launches and SA set-up cost more than the whole search. \textbf{Growing problems}: exact search grows as $\binom{n}{k}$, measured $n^{5.0}$ at $k=5$ and $\times 6.2$ per extra drug in the team at $n=32$. The GPU divides that cost by a constant that levels off at 18--22$\times$ but does not change the exponent. SA's time to answer grows only as $n^{2.1}$ on one core and $n^{0.8}$ on the GPU, and is nearly independent of $k$, so its speedup over exact search compounds: 275$\times$ (scalar) and 4{,}450$\times$ (CUDA v2) at $n=128$, and up to 1{,}600$\times$ (v2) at $n=32$, $k=8$. \textbf{QAOA}: one circuit costs $\times1.25$ per added drug in simulation and fails at $n\ge 20$. Decomposition keeps the time per run flat in $n$ (3--10~s, set by the window size), but its success rate falls to 0\% beyond $n=64$, and it is $10^{3}$--$10^{6}\times$ slower than exact search at every size measured.
+Three regimes stand out. \textbf{Small problems} ($n=21$, $k\le4$; at most 5{,}985 teams): the exact CPU scan takes 3--69~$\mu$s and nothing beats it, because GPU launches and SA set-up cost more than the whole search. The heuristics overtake it from $k=5$ (20{,}349 teams). \textbf{Growing problems}: exact search grows as $\binom{n}{k}$, measured $n^{4.9}$ at $k=5$ and $\times 6.0$ per extra drug in the team at $n=32$. The GPU divides that cost by a constant that levels off at 16--18$\times$ but does not change the exponent. SA's time to answer grows only as $n^{2.0}$ on one core and $n^{1.4}$ on the GPU, and is nearly independent of $k$, so its speedup over exact search compounds. At $n=256$ (8.8 billion teams) exact search takes 75.5~s on the CPU and 4.76~s on the GPU, while CUDA SA v2 finds the optimum in every one of 20 seeds within 4.4~ms, a 17{,}200$\times$ speedup. One scalar core reaches it in 15\% of runs, for a TTS99 of 43.7~ms. \textbf{QAOA}: one standard circuit costs $\times1.47$ per added drug in simulation and fails from $n=20$. The XY circuit costs about the same per drug but reaches the optimum in every run up to the largest size simulated ($n=24$). Decomposition keeps the time per run nearly flat in $n$ (3--10~s, set by the window size), but its success rate falls to 0\% from $n=96$; restarts and kicks keep it at 33\% at $n=128$, at about 90~s per run. Every QAOA module stays roughly 500 to $10^{7}$ times slower than exact search at the sizes simulated.
