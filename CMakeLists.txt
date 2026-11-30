@@ -156,13 +156,31 @@ if(AD_BUILD_PYTHON)
     endif()
     enable_language(CUDA)
     find_package(CUDAToolkit REQUIRED)
+    # sa_cuda: GPU simulated annealing, v1 thread per chain and v2 warp per chain
+    # (src/sa_cuda.cu). --fmad=false keeps every float operation the scalar one, so the
+    # decisions match sa_scalar bit for bit (test T7, tests/sa_cuda_test.cpp).
+    add_library(sa_cuda STATIC src/sa_cuda.cu)
+    target_include_directories(sa_cuda PUBLIC include)
+    set_target_properties(sa_cuda PROPERTIES POSITION_INDEPENDENT_CODE ON CUDA_STANDARD 17)
+    target_compile_options(sa_cuda PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--fmad=false -lineinfo>)
+    target_link_libraries(sa_cuda PUBLIC sa_scalar CUDA::cudart_static)
+
+    add_executable(sa_cuda_test tests/sa_cuda_test.cpp)
+    target_link_libraries(sa_cuda_test PRIVATE sa_cuda)
+    add_test(NAME sa_cuda_test COMMAND sa_cuda_test)
+
+    # sa_cuda_bench: standalone driver for timing and for Nsight Systems / Compute
+    # (scripts/profile_nsight.sh); no Python in the profile.
+    add_executable(sa_cuda_bench bench/sa_cuda_bench.cpp)
+    target_link_libraries(sa_cuda_bench PRIVATE sa_cuda)
+
     add_library(exact_cuda STATIC src/exact_cuda.cu)
     target_include_directories(exact_cuda PUBLIC include)
     set_target_properties(exact_cuda PROPERTIES POSITION_INDEPENDENT_CODE ON CUDA_STANDARD 17)
     target_compile_options(exact_cuda PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--fmad=false>)
     target_link_libraries(exact_cuda PUBLIC CUDA::cudart_static)
     pybind11_add_module(module_4_cuda src/module_4_cuda.cpp)
-    target_link_libraries(module_4_cuda PRIVATE exact_cuda)
+    target_link_libraries(module_4_cuda PRIVATE exact_cuda sa_cuda)
     list(APPEND ad_python_modules module_4_cuda)
   else()
     message(STATUS "CUDA backends (module_4_cuda) skipped: no CUDA compiler found")

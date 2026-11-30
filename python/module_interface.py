@@ -20,11 +20,11 @@ from dataclasses import dataclass, field
 
 @dataclass
 class ModuleConfig:
-    platform: str  ##< "scalar" | "avx2" | "cuda" | "qaoa" | "exact_cpu" | "exact_cuda"
+    platform: str  ##< "scalar" | "avx2" | "cuda" | "cuda_warp" | "qaoa" | "exact_cpu" | "exact_cuda"
     seed: int = 0
     chains: int = 1
     sweeps: int = 1000
-    T0: float | None = None  ##< start temperature, energy units; required by "scalar" and "avx2", unused by exact search
+    T0: float | None = None  ##< start temperature, energy units; required by the SA platforms (scalar, avx2, cuda, cuda_warp)
     T1: float | None = None  ##< end temperature; T0 >= T1 > 0
     trace_steps: int = 0  ##< >0 only for the cross-platform agreement check
     ## Record what happens inside the solve, for python/visualize.py (off for timed runs):
@@ -44,6 +44,9 @@ class ModuleConfig:
     ## First team of the decomposition: "greedy" (default) or "random". The greedy team is
     ## often already optimal on small instances; "random" shows what QAOA itself contributes.
     qaoa_start: str | None = None
+    ## Ablation: "qaoa" (default) or "exact" -- solve every decomposition window by
+    ## enumeration instead of a circuit, to separate the decomposition's effect from QAOA's.
+    qaoa_inner: str | None = None
 
 
 @dataclass
@@ -72,10 +75,11 @@ class RunResultsMessage:
     extra: dict = field(default_factory=dict)
 
 
-## Which compiled extension implements each platform. Platforms not listed here have
-#  no native module yet (cuda).
+## Which compiled extension implements each platform. "cuda" is GPU SA with one thread
+#  per chain (v1), "cuda_warp" one warp per chain (v2); both in module_4_cuda.
 _NATIVE_MODULES = {"exact_cpu": "module_1", "scalar": "module_2", "avx2": "module_2_avx",
-                   "qaoa": "module_3_qaoa", "exact_cuda": "module_4_cuda"}
+                   "qaoa": "module_3_qaoa", "exact_cuda": "module_4_cuda",
+                   "cuda": "module_4_cuda", "cuda_warp": "module_4_cuda"}
 
 
 def _preload_cudaq(name: str) -> None:

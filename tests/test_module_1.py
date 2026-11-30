@@ -85,11 +85,11 @@ def test_exact_cpu_infeasible_instance_raises() -> None:
 
 def test_unimplemented_platform_raises() -> None:
     """!
-    @brief Platforms with no native module yet (cuda SA) must raise
-           RuntimeError rather than returning fake data.
+    @brief A platform with no native module must raise RuntimeError (NotImplementedError)
+           rather than returning fake data. ("cuda" was the example until CUDA SA was built.)
     """
     inst = _random_instance(n=6, k=2, seed=2)
-    config = ModuleConfig(platform="cuda", seed=1)
+    config = ModuleConfig(platform="no_such_platform", seed=1)
 
     with pytest.raises(RuntimeError):
         run_module(inst, config)

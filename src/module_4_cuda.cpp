@@ -1,10 +1,13 @@
 /**
  * @file module_4_cuda.cpp
- * @brief The `module_4_cuda` pybind11 extension: platform "exact_cuda" (src/exact_cuda.cu).
- *        CUDA simulated annealing (platform "cuda") is meant to join it here.
- * @see docs/modules/exact-cuda.md
+ * @brief The `module_4_cuda` pybind11 extension: platform "exact_cuda" (src/exact_cuda.cu)
+ *        and GPU simulated annealing, platforms "cuda" (v1, thread per chain) and
+ *        "cuda_warp" (v2, warp per chain) (src/sa_cuda.cu).
+ * @see docs/modules/exact-cuda.md, docs/modules/cuda-sa.md
  */
 #include "exact_cuda.hpp"
+#include "sa_binding.hpp"
+#include "sa_cuda.h"
 
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
@@ -43,11 +46,41 @@ combo::Instance instance_from_py(const py::object& instance) {
  *        above 1, is the number of thread blocks (the default picks 16 per SM).
  * @return The RunResultsMessage solver fields as a dict.
  */
+/// GPU SA through the shared SA adapter, then the device timings and launch details.
+py::dict solve_sa(py::object instance, py::object config, const std::string& platform) {
+    const bool v1 = platform == "cuda";
+    py::dict out;
+    try {
+        out = sa_binding::solve(instance, config, "module_4_cuda", platform,
+                                v1 ? &sa_cuda_solve_v1 : &sa_cuda_solve_v2);
+    } catch (const std::runtime_error& e) {
+        const std::string detail = sa_cuda_last_error();
+        if (detail.empty()) throw;
+        throw std::runtime_error(std::string(e.what()) + " (" + detail + ")");
+    }
+    SaCudaTiming t{};
+    sa_cuda_last_timing(&t);
+    // t_kernel is the CUDA-event kernel time; t_h2d / t_d2h are the copies.
+    out["t_kernel"] = t.t_kernel;
+    out["t_h2d"] = t.t_h2d;
+    out["t_d2h"] = t.t_d2h;
+    py::dict extra;
+    extra["version"] = v1 ? 1 : 2;
+    extra["blocks"] = t.blocks;
+    extra["threads_per_block"] = t.threads;
+    extra["shared_bytes"] = t.shared_bytes;
+    extra["g_in_shared"] = static_cast<bool>(t.g_in_shared);
+    extra["device"] = std::string(t.device);
+    out["extra"] = extra;
+    return out;
+}
+
 py::dict solve(py::object instance, py::object config) {
     const std::string platform = config.attr("platform").cast<std::string>();
+    if (platform == "cuda" || platform == "cuda_warp") return solve_sa(instance, config, platform);
     if (platform != "exact_cuda")
-        throw std::runtime_error("module_4_cuda only implements platform='exact_cuda' so far; '" +
-                                 platform + "' is not built");
+        throw std::runtime_error("module_4_cuda implements platforms 'exact_cuda', 'cuda' and "
+                                 "'cuda_warp'; '" + platform + "' is handled by another module");
     const combo::Instance inst = instance_from_py(instance);
     const int chains = config.attr("chains").cast<int>();
     combo::Result res;
@@ -70,7 +103,7 @@ py::dict solve(py::object instance, py::object config) {
 }  // namespace
 
 PYBIND11_MODULE(module_4_cuda, m) {
-    m.doc() = "Native CUDA backends: exact_cuda (GPU brute-force search).";
+    m.doc() = "Native CUDA backends: exact_cuda (GPU brute-force search), cuda and cuda_warp (GPU SA).";
     m.def("solve", &solve, py::arg("instance"), py::arg("config"),
           "Solve one Instance under one ModuleConfig; returns a dict matching "
           "RunResultsMessage's solver-facing fields.");

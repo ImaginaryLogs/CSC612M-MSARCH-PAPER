@@ -35,13 +35,15 @@ The **must-have** priority tier: everything Milestone 2 (Week 10) demos.
 The **should-have**/**optional** tier, built only once Phase 1's reference exists (SA correctness depends on having something to check against first).
 
 - [x] **Target: Nov 15** — CUDA exact-search kernel, cross-checked against `exact_cpu` — platform `exact_cuda` (`src/exact_cuda.cu`, `module_4_cuda`); same team, energy (bit for bit) and tie count, `tests/test_exact_cuda.py`; 6–12× over `exact_cpu` on 1–77 M teams, see `docs/modules/exact-cuda.md` *(2026-11-26)*
-- [ ] **Target: Nov 22** — CUDA SA v1 (one thread per chain), checked against scalar/AVX2 in deterministic mode
+- [x] **Target: Nov 22** — CUDA SA v1 (one thread per chain), platform `cuda` (`src/sa_cuda.cu`, `module_4_cuda`); same decisions as `scalar` for a fixed seed, bit for bit (T7: `tests/sa_cuda_test.cpp`, `tests/test_cuda_sa.py`) — see `docs/modules/cuda-sa.md` *(2026-11-30)*
 - [x] **Target: Nov 22** — install CUDA-Q; standard QAOA (penalty-encoded `k`-exactly constraint) on `n <= 16`, checked against the exact-search answer
   - [x] Sub-QUBO decomposition (`qaoa_window`): team windows of m qubits, up to n = 64 tested, past the 26-qubit limit — `include/qaoa/decomposition.hpp`, `python/bench_decomposition.py` *(2026-11-26)*
   - [x] Decomposition performance study complete (295 runs, `data/qaoa_decomposition_report.md`, figures `50–52`): random start 75% optimal, greedy start 100%, one full circuit 21%. The CUDA-Q worker leaks memory per circuit, which caused the earlier OOM; long loops now restart it past 2 GiB (`module_interface.recycle_isolated_workers()`) *(2026-11-26)*
-- [ ] **Target: Nov 29** — CUDA SA v2 (warp per chain) + Nsight profiling
+- [x] **Target: Nov 29** — CUDA SA v2 (warp per chain), platform `cuda_warp`, same T7 checks *(2026-11-30)*
+  - [x] Throughput / time-to-answer / energy (nvidia-smi) study: `python/bench_cuda_sa.py`, `python/gpu_energy.py` → `data/cuda_sa_report.md`, figures `60–61` *(2026-11-30)*
+  - [ ] Nsight profiling: `scripts/profile_nsight.sh` + `python/nsight_summary.py` written; needs Nsight Systems/Compute installed and counter access (see the script header)
 - [x] **Target: Nov 29** — QAOA for `n` up to 24; study the effect of `lambda` on the chosen combination — n = 24 done (one circuit, ~2 min; decomposition, seconds). λ study: `python/qaoa_lambda_study.py`, `data/qaoa_lambda_report.md`, figure `53_qaoa_lambda` (140 runs, both real datasets, k ∈ {2, 3}, λ ∈ {0.5…5}). The exact team does not change across λ ∈ [0.5, 5]. Decomposed QAOA finds it in 100% of runs, one full circuit in 37% (0% at n = 16, k = 3, where only ~0–1% of shots are valid) *(2026-11-26)*
-- [ ] **Target: Nov 29** — large-instance (hundreds–thousands of drugs) speed tests across scalar/AVX2/CUDA
+- [x] **Target: Nov 29** — large-instance speed tests: scalar vs CUDA v1/v2 for n up to 2048 and R up to 16384 (`data/cuda_sa_report.md`); AVX2 measured separately on Windows (`docs/modules/sa-avx2.md`) *(2026-11-30)*
 - [ ] *(stretch, only if everything above lands by Nov 22)* XY-mixer QAOA from a Dicke state — avoids ever producing an invalid combination, but needs a harder circuit
 
 ### Milestone 3 — final submission (Week 13, Nov 30 – Dec 6)
@@ -50,9 +52,9 @@ The **should-have**/**optional** tier, built only once Phase 1's reference exist
 - [x] `benchmark_analysis.time_to_answer()` — the `evaluation.tex` form, t_run · ⌈ln 0.01 / ln(1 − p_succ)⌉ over seeds, each platform at its fastest setting; no solver changes needed *(2026-11-26)*
   - [ ] *(optional)* first-hit times reported by the solvers, for early stopping in time-to-answer runs
 - [x] `literature_crosscheck()` wired to a real `collect_validation_list()` — works from the cached ClinicalTrials.gov file; now matches whole words, so "Rivastigmine 9.5 mg/24 h" counts (`tests/test_literature_crosscheck.py`) *(2026-11-26)*
-- [ ] `report.ipynb` — the sequential-vs-parallel narrative, figures F2–F5, tables T1–T2 (`evaluation.tex`) — figures, timing and correctness sections done (`python/visualize.py`); parallel-algorithms discussion, time-to-answer table, `exact_cuda` check, T7 cell and literature section added *(2026-11-26)*; F5 (SA time to answer on three platforms) waits on CUDA SA
+- [ ] `report.ipynb` — the sequential-vs-parallel narrative, figures F2–F5, tables T1–T2 (`evaluation.tex`) — figures, timing and correctness sections done (`python/visualize.py`); parallel-algorithms discussion, time-to-answer table, `exact_cuda` check, T7 cell and literature section added *(2026-11-26)*; F5 data now in `data/cuda_sa_report.md`, notebook cell still to add
 - [ ] GitHub submission: source, build/benchmark scripts, parallel-algorithm discussion, timing results
-- [ ] *(optional)* conference-paper writeup
+- [ ] *(optional)* conference-paper writeup — `docs/paper/publication_manuscript/` (IEEE, compiles); refinements: Wilson intervals (`python/confidence_intervals.py`), decomposition ablation with exact windows (`python/qaoa_ablation_study.py`, `ModuleConfig.qaoa_inner`), GPU energy
 
 ## Out of scope this term
 

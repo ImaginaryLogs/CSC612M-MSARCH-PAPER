@@ -50,6 +50,10 @@ struct QaoaConfig {
     InterpCobylaSettings optimizer{};  ///< angle-tuning settings
     int max_qubits = 26;               ///< 2^26 fp32 amplitudes = 512 MiB, fits the 4 GB RTX 3050 Ti
     std::string ansatz = "standard";   ///< circuit family; only "standard" exists
+    /// Ablation: "qaoa" (default) runs the circuit; "exact" solves every QUBO handed to
+    /// solve() by enumerating its valid patterns, with no circuit. Used inside the
+    /// decomposition to separate what the windows contribute from what QAOA contributes.
+    std::string inner = "qaoa";
     /// Visualization only (python/visualize.py): keep <H> of every circuit evaluation and
     /// the most frequent samples in the SolveReport. Off for timed runs.
     bool record_history = false;

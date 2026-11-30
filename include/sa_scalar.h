@@ -49,7 +49,8 @@ typedef enum {
     SA_ERR_BAD_ARGUMENT,
     SA_ERR_OUT_OF_RANGE, /* a value is NaN, infinite, or too large for a float */
     SA_ERR_NO_MEMORY,
-    SA_ERR_UNSUPPORTED_CPU /* the AVX2 backend was asked to run on a CPU/OS without AVX2 */
+    SA_ERR_UNSUPPORTED_CPU, /* the AVX2 backend was asked to run on a CPU/OS without AVX2 */
+    SA_ERR_DEVICE           /* a CUDA call failed (no GPU, out of device memory, ...) */
 } SaStatus;
 
 // Exposed for testing.

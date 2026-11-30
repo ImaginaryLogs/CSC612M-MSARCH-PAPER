@@ -49,6 +49,7 @@ inline void throw_for_status(SaStatus status, const std::string &platform) {
         return;
     case SA_ERR_NO_MEMORY:
         throw std::bad_alloc();
+    case SA_ERR_DEVICE:
     case SA_ERR_UNSUPPORTED_CPU:  // RuntimeError: nothing the caller passed is wrong
         throw std::runtime_error(platform + " SA: " + sa_status_message(status));
     default:  // bad argument, or values not finite / too large for a float

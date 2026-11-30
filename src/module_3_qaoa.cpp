@@ -93,6 +93,9 @@ qaoa::QaoaConfig unpack_config(const py::object& config) {
     c.decomposition.max_rounds = attr_or<int>(config, "qaoa_rounds", c.decomposition.max_rounds);
     c.decomposition.patience = attr_or<int>(config, "qaoa_patience", c.decomposition.patience);
     c.decomposition.start = attr_or<std::string>(config, "qaoa_start", c.decomposition.start);
+    c.inner = attr_or<std::string>(config, "qaoa_inner", c.inner);
+    if (c.inner != "qaoa" && c.inner != "exact")
+        throw std::invalid_argument("qaoa_inner must be 'qaoa' or 'exact'");
     if (c.decomposition.window < 0) throw std::invalid_argument("qaoa_window must be >= 0");
     if (c.decomposition.start != "greedy" && c.decomposition.start != "random")
         throw std::invalid_argument("qaoa_start must be 'greedy' or 'random'");
@@ -177,6 +180,7 @@ py::dict solve(py::object instance, py::object config) {
     py::dict extra;
     extra["target"] = AD_CUDAQ_TARGET;
     extra["p"] = cfg.p;
+    extra["inner"] = cfg.inner;
     extra["penalty_mult"] = cfg.penalty_mult;
     extra["penalty_A"] = A;
     extra["shots"] = cfg.shots;

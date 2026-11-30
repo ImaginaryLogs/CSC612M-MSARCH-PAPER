@@ -205,3 +205,15 @@ def test_random_start_shows_what_qaoa_contributes():
 def test_bad_start_is_refused():
     with pytest.raises(ValueError, match="qaoa_start"):
         run_module(synthetic_instance(10, 3, seed=0), _config(qaoa_window=6, qaoa_start="best"))
+
+
+def test_exact_inner_ablation_reaches_window_optimum() -> None:
+    """!@brief qaoa_inner="exact": same decomposition, windows solved by enumeration (ablation)."""
+    inst = synthetic_instance(16, 4, seed=5)
+    res = run_module(inst, ModuleConfig(platform="qaoa", seed=1, qaoa_window=8, qaoa_start="random",
+                                        qaoa_inner="exact"))
+    assert res.extra["inner"] == "exact" and res.extra["n_evals"] == 0
+    assert len(res.best) == 4
+    assert res.e_solver <= res.extra["decomposition"]["start_energy"] + 1e-12  # never worse than the start
+    with pytest.raises(ValueError):
+        run_module(inst, ModuleConfig(platform="qaoa", qaoa_window=8, qaoa_inner="bogus"))
