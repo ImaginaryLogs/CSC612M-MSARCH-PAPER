@@ -8,6 +8,7 @@ Built as a pybind11 extension module from `include/module.hpp` + `src/module_1.c
 
 - `include/module.hpp` — the interface every backend implements (`Instance`/`Config`/`Result` structs, `energy()`, and one `solve_*()` per backend)
 - `src/module_1.cpp` — built so far: `solve_exact()`, the `exact_cpu` brute-force oracle (tries every k-combination, `O(C(n,k) * k^2)`), bound as `module_1.solve(instance, config)`
+- `src/module_1_avx.cpp` — the `exact_avx2` platform: `exact_cpu`'s search with each team's last drug scored four at a time (`src/exact_avx2.cpp` + the NASM kernel `src/asm/exact_avx2.asm`), bound as `module_1_avx.solve(instance, config)`. Same answer as `exact_cpu`, bit for bit — see [`exact-avx2.md`](exact-avx2.md)
 - `src/module_2.cpp` — the `scalar` simulated annealing (`src/sa_scalar.c`), bound as `module_2.solve(instance, config)`
 - `src/module_2_avx.cpp` — the `avx2` simulated annealing (`src/sa_avx2.c` + the NASM kernel `src/asm/sa_avx2.asm`), bound as `module_2_avx.solve(instance, config)`; `module_2_avx.supported()` says whether the CPU has AVX2. Same decisions as `module_2` for the same seed — see [`sa-avx2.md`](sa-avx2.md). Both SA modules share their unpack/pack code in `src/sa_binding.hpp`
 - `src/module_3_qaoa.cpp` — the `qaoa` platform, compiled by CUDA-Q's `nvq++` in its own CMake project (`src/qaoa/CMakeLists.txt`; pipeline in `src/qaoa/`, headers in `include/qaoa/`) so its timings are taken in C++ like the SA backends. See [`qaoa-cudaq.md`](qaoa-cudaq.md) for the pipeline. It runs **in a separate worker process**: CUDA-Q's plugins only load when made global (`RTLD_GLOBAL`, listed in the `module_3_qaoa.preload` sidecar), and once CUDA-Q's libc++ runtime is global, a C++ exception from the GCC-built modules aborts Python. `_native_module("qaoa")` therefore returns a proxy (`_IsolatedModule`) whose calls run in one long-lived worker process, `python/_isolated_worker.py` (about 0.1 s to start, about 0.3 ms per call). Install: [`docs/setup/cuda-q.md`](../setup/cuda-q.md)
@@ -22,7 +23,7 @@ Every native solver reports its peak memory in `extra`: `mem_host_bytes` (the mo
 
 ## `ModuleConfig`
 
-- `platform` — `"scalar" | "avx2" | "cuda" | "cuda_v2" | "qaoa" | "exact_cpu" | "exact_cuda"`
+- `platform` — `"scalar" | "avx2" | "cuda" | "cuda_v2" | "qaoa" | "exact_cpu" | "exact_avx2" | "exact_cuda"`
 - `T0`/`T1` — `None` means a default schedule is used
 - `qaoa_p`, `qaoa_penalty_mult`, `shots`, `qaoa_window`, `qaoa_rounds`, `qaoa_start` — `qaoa` only; `None` means the C++ default (see [`qaoa-cudaq.md`](qaoa-cudaq.md); `qaoa_window` turns on Sub-QUBO decomposition)
 - `trace_steps` — `>0` only for the cross-platform agreement check

@@ -30,6 +30,7 @@ class OrchestratorConfig:
     qaoa_window: int | None = None  ##< Sub-QUBO window (qubits per circuit); None = whole instance
     qaoa_rounds: int | None = None
     qaoa_start: str | None = None  ##< "greedy" (default) or "random"
+    qaoa_ansatz: str | None = None  ##< "standard" (default) or "xy"
     synthetic_n: int | None = None  ##< solve a random instance of this many drugs instead of the real data
 
 
@@ -90,7 +91,8 @@ class Orchestrator:
                                           shots=self.config.shots,
                                           qaoa_window=self.config.qaoa_window,
                                           qaoa_rounds=self.config.qaoa_rounds,
-                                          qaoa_start=self.config.qaoa_start)
+                                          qaoa_start=self.config.qaoa_start,
+                                          qaoa_ansatz=self.config.qaoa_ansatz)
             result = run_module(instance, module_config)
             results.append(result)
         return results

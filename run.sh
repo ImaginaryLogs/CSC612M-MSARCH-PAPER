@@ -2,12 +2,14 @@
 # run.sh -- the whole project in WSL (or any Linux): the twin of run.bat.
 #
 #   ./run.sh                      a menu: the whole test pipeline (P), compare the
-#                                 solvers, real data, benchmark, tests, rebuild
+#                                 solvers, real data, benchmark, tests, rebuild, and
+#                                 the quantum solver against exact search
 #   ./run.sh --pipeline           the whole pipeline without the menu: build, tests, real
 #   ./run.sh --pipeline full      data, agreement, reference answers, speed with the
-#                                 proposal's timing method, time to answer, peak memory,
-#                                 GPU counters and a report (docs/modules/evaluation.md).
-#                                 "quick" (the default) takes a few minutes. Exits with 1
+#                                 proposal's timing method, time to answer, the quantum
+#                                 solver, peak memory, GPU counters and a report
+#                                 (docs/modules/evaluation.md). "quick" (the default)
+#                                 takes about 7 minutes, "full" about 45. Exits with 1
 #                                 if a stage failed. Add --nsight to collect new GPU
 #                                 counters with Nsight Compute first.
 #   ./run.sh <main.py options>    passes the options straight to python/main.py, e.g.
@@ -107,26 +109,28 @@ while true; do
   cat <<'MENU'
 AD drug-combination solver (WSL / Linux)
 
-  P  Run the whole test pipeline, start to finish: C, AVX2 and CUDA  (start here)
+  P  Run the whole test pipeline, start to finish: C, AVX2, CUDA and quantum  (start here)
 
   1  Compare scalar vs AVX2 (and CUDA v1/v2, if built) on a random problem
   2  Run on the real Alzheimer's data (downloads it the first time)
   3  Speed benchmark tables
   4  Run all tests
-  5  Rebuild (after changing C, assembly or CUDA code)
+  5  Rebuild (after changing C, assembly, CUDA or quantum code)
+  6  Quantum solver (QAOA) against exact search on a random problem
   Q  Quit
 
 MENU
-  read -r -p "Choose P, 1-5 or Q: " choice || exit 0
+  read -r -p "Choose P, 1-6 or Q: " choice || exit 0
   case "$choice" in
     [Pp])
       echo
       echo "The whole pipeline: build, unit tests, the real AD data, cross-platform agreement,"
       echo "reference answers, exact search, speed (2 warm-ups + 10 runs, median and spread),"
-      echo "time to answer, peak memory, GPU hardware counters, and one report."
+      echo "time to answer, the quantum solver (if built), peak memory, GPU hardware counters,"
+      echo "and one report."
       echo
-      echo "  1  Quick: 128 and 512 drugs, picking 3, 5 and 8. A few minutes."
-      echo "  2  Full: the proposal's sizes, 128 to 2048 drugs. About an hour or more."
+      echo "  1  Quick: 128 and 512 drugs, picking 3, 5 and 8. About 7 minutes."
+      echo "  2  Full: the proposal's sizes, 128 to 2048 drugs. About 45 minutes."
       echo
       read -r -p "Choose 1 or 2 [1]: " pick || exit 0
       pipeline "$([[ "$pick" == 2 ]] && echo full || echo quick)"; pause ;;
@@ -149,6 +153,7 @@ MENU
     2)
       echo
       platforms=(exact_cpu scalar); compgen -G 'python/module_2_avx.*.so' >/dev/null && platforms+=(avx2)
+      compgen -G 'python/module_3_qaoa.*.so' >/dev/null && platforms+=(qaoa)
       "$py" python/main.py --platforms "${platforms[@]}" --k 2 --t0 2.0 --t1 0.02
       pause ;;
     3)
@@ -167,6 +172,23 @@ MENU
     5)
       echo
       build && { echo; echo "Built, and the modules are copied into python/."; }
+      pause ;;
+    6)
+      echo
+      if ! compgen -G 'python/module_3_qaoa.*.so' >/dev/null; then
+        echo "The quantum solver is not built: install CUDA-Q (docs/setup/cuda-q.md), then choose 5."
+      else
+        read -r -p "Number of drugs, 4 to 22 (one qubit each) [16]: " n || exit 0
+        read -r -p "Drugs to pick [3]: " k || exit 0
+        n="${n:-16}" k="${k:-3}"
+        if [[ "$n" =~ ^[0-9]+$ && "$k" =~ ^[0-9]+$ ]] && (( n >= 4 && n <= 22 && k >= 1 && k < n )); then
+          echo
+          echo "XY circuit (every sample picks exactly $k drugs), simulated on the GPU."
+          "$py" python/main.py --synthetic "$n" --platforms exact_cpu qaoa --k "$k" --qaoa-ansatz xy
+        else
+          echo "Choose 4 to 22 drugs, picking at least 1 and fewer than all of them."
+        fi
+      fi
       pause ;;
     [Qq]) exit 0 ;;
   esac

@@ -18,7 +18,8 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="AD drug-combination solver pipeline")
     parser.add_argument("--platforms", nargs="+",
                          default=["scalar", "avx2", "cuda", "qaoa"],
-                         choices=["exact_cpu", "exact_cuda", "scalar", "avx2", "cuda", "cuda_v2", "qaoa"])
+                         choices=["exact_cpu", "exact_avx2", "exact_cuda", "scalar", "avx2", "cuda",
+                                  "cuda_v2", "qaoa"])
     parser.add_argument("--k", type=int, default=3, help="combination size")
     parser.add_argument("--lam", type=float, default=1.0, help="overlap penalty weight")
     parser.add_argument("--seed", type=int, default=1234)
@@ -40,6 +41,9 @@ def parse_args() -> argparse.Namespace:
                         help="upper bound on decomposition rounds; default 20")
     parser.add_argument("--qaoa-start", choices=["greedy", "random"], default=None,
                         help="first team of the decomposition; default greedy")
+    parser.add_argument("--qaoa-ansatz", choices=["standard", "xy"], default=None,
+                        help="QAOA circuit: standard (X mixer, penalty; default) or xy (starts from teams "
+                             "of exactly k drugs and keeps the count, so every sample is a valid team)")
     parser.add_argument("--brute-force-check", action="store_true",
                          help="also compute the exact optimum for comparison (slow for large n)")
     parser.add_argument("--synthetic", type=int, default=None, metavar="N",
@@ -59,7 +63,7 @@ def main() -> None:
         brute_force_check=args.brute_force_check, synthetic_n=args.synthetic,
         qaoa_p=args.qaoa_p, qaoa_penalty_mult=args.penalty_mult, shots=args.shots,
         qaoa_window=args.qaoa_window, qaoa_rounds=args.qaoa_rounds,
-        qaoa_start=args.qaoa_start,
+        qaoa_start=args.qaoa_start, qaoa_ansatz=args.qaoa_ansatz,
     )
     orchestrator = Orchestrator(config)
     results = orchestrator.run()

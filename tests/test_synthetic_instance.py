@@ -94,3 +94,18 @@ def test_pipeline_runs_a_synthetic_instance_without_downloading(monkeypatch) -> 
     assert results[1].best == results[2].best == results[0].best  # both SA reach the optimum
     assert results[1].accepts == results[2].accepts  # same decisions
     assert len(recorded) == 3
+
+
+def test_density_keeps_a_share_of_pairs_and_default_is_unchanged() -> None:
+    """!@brief density < 1 zeroes pairs from a separate stream; density = 1 is the old instance."""
+    import numpy as np
+    from data_collectors import synthetic_instance
+    dense = synthetic_instance(120, 5, lam=2.0, seed=4)
+    assert np.array_equal(synthetic_instance(120, 5, lam=2.0, seed=4, density=1.0).P, dense.P)
+    sparse = synthetic_instance(120, 5, lam=2.0, seed=4, density=0.08)
+    share = (np.triu(sparse.P, 1) > 0).sum() / (120 * 119 / 2)
+    assert 0.06 < share < 0.10
+    assert np.array_equal(sparse.w, dense.w)
+    kept = sparse.P > 0
+    assert np.array_equal(sparse.P[kept], dense.P[kept]) and np.array_equal(sparse.P, sparse.P.T)
+    assert sparse.id.endswith("_d0.08")

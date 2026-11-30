@@ -1,7 +1,8 @@
 """!
 @brief The whole evaluation pipeline (evaluation.tex), start to finish: tests, the real AD
 data, cross-platform agreement, reference answers, the proposal's timing method, time to
-answer, peak memory, GPU hardware counters, and one report.
+answer, the quantum solver (QAOA, where CUDA-Q is built), peak memory, GPU hardware
+counters, and one report.
 
     python python/evaluate.py [--mode quick|full] [--out DIR] [--ctest PATH]
                               [--skip-tests] [--nsight] [--ncu-dir DIR]
@@ -33,7 +34,8 @@ import benchmark_analysis as ba
 import data_collectors as dc
 import eval_protocol as ep
 import nsight_report
-from module_interface import ModuleConfig, _native_module, run_module
+from module_interface import ModuleConfig, _native_module, recycle_isolated_workers, run_module
+from stats_util import wilson
 from validation import judge
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -45,7 +47,14 @@ SA_PLATFORMS = ["scalar", "avx2", "cuda", "cuda_v2"]
 CPU_PLATFORMS = ["scalar", "avx2"]
 GPU_PLATFORMS = ["cuda", "cuda_v2"]
 LABEL = {"scalar": "C (scalar)", "avx2": "AVX2", "cuda": "CUDA v1", "cuda_v2": "CUDA v2",
-         "exact_cpu": "exact, C++", "exact_cuda": "exact, CUDA"}
+         "exact_cpu": "exact, C++", "exact_avx2": "exact, AVX2", "exact_cuda": "exact, CUDA",
+         "qaoa": "QAOA"}
+## The quantum solver's single circuits, by the name in ModuleConfig.qaoa_ansatz.
+QAOA_CIRCUITS = {"standard": "QAOA standard, one circuit", "xy": "QAOA XY, one circuit"}
+## QAOA computes energies in double precision, the exact solvers in float.
+QAOA_TOLERANCE = 1e-5
+## Restart CUDA-Q's worker process past this size: it keeps some memory from every circuit.
+QAOA_WORKER_LIMIT = 2 * 2**30
 
 ## Work per chain; sweeps = max(20, proposals // n) (eval_protocol.sweeps_for).
 TIMING_PROPOSALS = 25600        # speed (the same sweeps as sa_cuda_bench)
@@ -64,6 +73,9 @@ MODES = {
         "exact_cpu_timing": [(128, 3), (512, 3)],
         "exact_gpu_timing": [(128, 3), (512, 3), (128, 5)],
         "memory_gpu_chains": [1, 4096],
+        # quantum: single circuits (one qubit a drug); the large problems run in windows
+        "qaoa_circuits": [(12, 3), (12, 5), (16, 3), (16, 5)],
+        "qaoa_seeds": 5, "qaoa_window_seeds": 3,
     },
     "full": {
         "sizes": _FULL_SIZES, "ks": [3, 5, 8],
@@ -74,6 +86,8 @@ MODES = {
         "exact_cpu_timing": [(n, 3) for n in _FULL_SIZES] + [(128, 5)],
         "exact_gpu_timing": [(n, 3) for n in _FULL_SIZES] + [(128, 5), (256, 5)],
         "memory_gpu_chains": [1, 4096],
+        "qaoa_circuits": [(n, k) for n in (12, 16, 20) for k in (3, 5)],
+        "qaoa_seeds": 10, "qaoa_window_seeds": 5,
     },
 }
 
@@ -94,20 +108,84 @@ def log(text: str = "") -> None:
 def available_platforms() -> dict[str, str]:
     """!@brief Which platforms can run here: platform -> "" if available, else the reason."""
     out = {}
-    for platform in ["exact_cpu", "exact_cuda", *SA_PLATFORMS]:
+    for platform in ["exact_cpu", "exact_avx2", "exact_cuda", *SA_PLATFORMS, "qaoa"]:
         try:
             module = _native_module(platform)
             if platform in ("exact_cuda", *GPU_PLATFORMS) and not module.device_name():
                 out[platform] = "no CUDA device"
-            elif platform == "avx2":
+            elif platform in ("exact_avx2", "avx2", "qaoa"):  # loading is not enough: solve something tiny
                 tiny = dc.synthetic_instance(8, 2, 1.0, seed=1)
-                run_module(tiny, ModuleConfig(platform="avx2", chains=1, sweeps=1, T0=1.0, T1=1.0))
+                run_module(tiny, ModuleConfig(platform=platform, chains=1, sweeps=1, T0=1.0, T1=1.0,
+                                              shots=256 if platform == "qaoa" else None))
                 out[platform] = ""
             else:
                 out[platform] = ""
-        except (NotImplementedError, RuntimeError) as exc:
+        except (NotImplementedError, RuntimeError, ValueError) as exc:
             out[platform] = str(exc)
     return out
+
+
+# ---- the quantum solver --------------------------------------------------------------------
+
+def qaoa_window_for(k: int) -> int:
+    """!@brief Qubits per window: 10, or 12 for large teams (as python/summary_study.py),
+    and always room for at least 4 drugs outside the team."""
+    return max(12 if k >= 7 else 10, k + 4)
+
+
+def same_answer(a, b) -> bool:
+    """!@brief Two runs gave the same team and energy (or both found no valid team)."""
+    both_none = math.isnan(a.e_solver) and math.isnan(b.e_solver)
+    return sorted(a.best) == sorted(b.best) and (both_none or a.e_solver == b.e_solver)
+
+
+def measure_qaoa(instance, settings: dict, seeds: int, run=run_module, warmups: int = ep.WARMUPS,
+                 wake=None) -> tuple[list, bool]:
+    """!
+    @brief Runs qaoa the way the quantum stage times it: `warmups` untimed runs with seed 1,
+           then one timed run for each seed 1..`seeds`.
+    @return The timed runs, and whether the warm-ups gave seed 1's answer too (a seeded run
+            must repeat).
+    """
+    def solve(seed: int):
+        result = run(instance, ModuleConfig(platform="qaoa", seed=seed, **settings))
+        recycle_isolated_workers(QAOA_WORKER_LIMIT)
+        return result
+
+    if wake is not None:
+        wake()
+    warm = [solve(1) for _ in range(warmups)]
+    runs = [solve(seed) for seed in range(1, seeds + 1)]
+    return runs, all(same_answer(w, runs[0]) for w in warm)
+
+
+def qaoa_summary(instance, variant: str, label: str, runs: list, same: bool, reference: float,
+                 reference_kind: str) -> dict:
+    """!
+    @brief One row of the quantum results: solve time (median and quartiles over the seeds),
+           how often the reference energy was reached, and the time to answer that implies.
+    A run with no valid team (energy NaN) counts as a miss.
+    """
+    times = ep.spread([ep.times_of(r)["solve"] for r in runs])
+    successes = sum(r.e_solver <= reference + QAOA_TOLERANCE for r in runs)
+    p = successes / len(runs)
+    p_lo, p_hi = wilson(successes, len(runs))
+    energies = [r.e_solver for r in runs if not math.isnan(r.e_solver)]
+    row = {"variant": variant, "solver": label, "instance_id": instance.id, "n": instance.n,
+           "k": instance.k, "qubits": max(r.extra.get("qubits", 0) for r in runs),
+           "seeds": len(runs), "successes": successes, "p_succ": p, "p_lo": p_lo, "p_hi": p_hi,
+           "solve_median": times["median"], "solve_q1": times["q1"], "solve_q3": times["q3"],
+           "solve_iqr": times["iqr"], "t_answer": times["median"] * repeats_needed(p),
+           "reference_energy": reference, "reference_kind": reference_kind,
+           "best_energy": min(energies) if energies else math.nan,
+           "runs_without_a_valid_team": len(runs) - len(energies),
+           "valid_samples": float(np.median([r.extra.get("valid_share", math.nan) for r in runs])),
+           "same_answer_every_run": same}
+    start = runs[0].extra.get("decomposition", {}).get("start_energy")
+    if start is not None:  # window mode: did the circuits improve on the greedy starting team?
+        row["start_energy"] = start
+        row["seeds_beating_start"] = sum(r.e_solver < start - QAOA_TOLERANCE for r in runs)
+    return row
 
 
 # ---- time to answer ------------------------------------------------------------------------
@@ -307,8 +385,10 @@ class Evaluation:
 
     def stage_machine(self) -> str:
         self.machine = ep.machine_info()
-        self.machine["timing_thread"], self.pinned = ep.pin_timing_thread()
+        # Check the platforms before pinning: the check starts CUDA-Q's worker process, which
+        # would inherit the pinning, and qaoa tunes its circuit's angles on the CPU.
         self.platforms = available_platforms()
+        self.machine["timing_thread"], self.pinned = ep.pin_timing_thread()
         self.machine["platforms"] = {p: reason or "available" for p, reason in self.platforms.items()}
         (self.out / "machine.json").write_text(json.dumps(self.machine, indent=2), encoding="utf-8")
         gpu = self.machine.get("gpu", {})
@@ -389,10 +469,11 @@ class Evaluation:
                 exact_platform = "exact_cuda" if not self.platforms.get("exact_cuda") else "exact_cpu"
                 optimum = run_module(instance, ModuleConfig(platform=exact_platform))
                 t0, t1 = ep.calibrate_temperatures(instance) if 0 < k < instance.n else (1.0, 1.0)
-                for platform in [exact_platform, *self.sa_platforms()]:
+                quantum = [] if self.platforms.get("qaoa") else ["qaoa"]
+                for platform in [exact_platform, *self.sa_platforms(), *quantum]:
                     r = run_module(instance, ModuleConfig(platform=platform, seed=1234, chains=64,
                                                           sweeps=200, T0=t0, T1=t1))
-                    valid = abs(judge(instance, r.best) - r.e_solver) <= 1e-3
+                    valid = len(r.best) == instance.k and abs(judge(instance, r.best) - r.e_solver) <= 1e-3
                     names = ", ".join(sorted(next((d.name for d in drugs if d.drug_id == instance.drug_ids[i]),
                                                   instance.drug_ids[i]) for i in r.best))
                     rows.append({"instance": instance.id, "n": instance.n, "k": k, "platform": platform,
@@ -450,14 +531,20 @@ class Evaluation:
                          "differences": "; ".join(f"{p}: {', '.join(d)}" for p, d in bad.items())})
             log(f"  n={n:<5} k={k}  {' = '.join(runs)}: {'identical' if not bad else 'DIFFERENT ' + str(bad)}")
         exact_rows = []
-        if not self.platforms.get("exact_cuda"):
+        others = [p for p in ("exact_avx2", "exact_cuda") if not self.platforms.get(p)]
+        if others and not self.platforms.get("exact_cpu"):
+            compared = " ".join(["exact_cpu", *others])
             for n, k in [(n, 3) for n in self.settings["sizes"] if math.comb(n, 3) <= 3e7]:
                 a = run_module(self.instance(n, k), ModuleConfig(platform="exact_cpu"))
-                b = run_module(self.instance(n, k), ModuleConfig(platform="exact_cuda"))
-                same = a.best == b.best and a.e_solver == b.e_solver and a.ties == b.ties
-                mismatches += not same
-                exact_rows.append({"n": n, "k": k, "platforms": "exact_cpu exact_cuda", "identical": same})
-                log(f"  n={n:<5} k={k}  exact_cpu = exact_cuda: {'identical' if same else 'DIFFERENT'}")
+                different = []
+                for platform in others:
+                    b = run_module(self.instance(n, k), ModuleConfig(platform=platform))
+                    if not (a.best == b.best and a.e_solver == b.e_solver and a.ties == b.ties):
+                        different.append(platform)
+                mismatches += bool(different)
+                exact_rows.append({"n": n, "k": k, "platforms": compared, "identical": not different})
+                log(f"  n={n:<5} k={k}  {compared.replace(' ', ' = ')}: "
+                    f"{'identical' if not different else 'DIFFERENT: ' + ', '.join(different)}")
         self.results["agreement"] = rows + exact_rows
         self.save_csv("agreement.csv", rows + exact_rows)
         if mismatches:
@@ -503,6 +590,7 @@ class Evaluation:
     def stage_exact_timing(self) -> str:
         rows = []
         for platform, keys in (("exact_cpu", self.settings["exact_cpu_timing"]),
+                               ("exact_avx2", self.settings["exact_cpu_timing"]),
                                ("exact_cuda", self.settings["exact_gpu_timing"])):
             if self.platforms.get(platform):
                 continue
@@ -596,6 +684,90 @@ class Evaluation:
         return (f"{len(records)} runs, {self.settings['tta_seeds']} seeds per setting"
                 + (f"; {len(notes)} reference(s) improved" if notes else ""))
 
+    def stage_qaoa(self) -> str:
+        reason = self.platforms.get("qaoa", "not checked")
+        if reason:
+            raise Skip("qaoa is not available here (it builds in WSL or Linux with CUDA-Q, "
+                       f"docs/setup/cuda-q.md): {reason[:150]}")
+        if not self.settings.get("qaoa_circuits") and not self.settings.get("qaoa_window_seeds"):
+            raise Skip("these settings have no quantum problems")
+        # CUDA-Q's worker started unpinned (stage_machine). Unpin this thread as well, so a
+        # restarted worker and the memory workers started here are not pinned either.
+        ep.restore_thread(self.pinned)
+        self.pinned = None
+        try:
+            return self.run_qaoa()
+        finally:
+            self.pinned = ep.pin_timing_thread()[1]
+
+    def run_qaoa(self) -> str:
+        wake = None if self.platforms.get("exact_cuda") else ep.wake_gpu
+        exact = "exact_cpu" if self.platforms.get("exact_cuda") else "exact_cuda"
+        rows, records, memory, notes = [], [], [], []
+
+        def add(instance, variant: str, label: str, settings: dict, seeds: int, team: list[int],
+                reference: float, kind: str) -> None:
+            runs, same = measure_qaoa(instance, settings, seeds, wake=wake)
+            for r in runs:
+                if r.best and (len(r.best) != instance.k or abs(judge(instance, r.best) - r.e_solver) > 1e-3):
+                    raise RuntimeError(f"the judge disagrees with {label} on {instance.id}, seed {r.seed}")
+                records.append({**ep.record(r), "variant": variant, "reference_kind": kind})
+            # the reference in the judge's double precision, so the reference team counts
+            reference = min(reference, judge(instance, team))
+            row = qaoa_summary(instance, variant, label, runs, same, reference, kind)
+            if row["best_energy"] < reference - QAOA_TOLERANCE:
+                if kind == "exact":
+                    raise RuntimeError(f"{label} found {row['best_energy']} on {instance.id}, below "
+                                       f"the exact optimum {reference}")
+                notes.append(f"n={instance.n} k={instance.k}: {label} beat the best known answer")
+            rows.append(row)
+            log(f"  n={instance.n:<5} k={instance.k}  {label:28s} {seconds(row['solve_median'])} "
+                f"[IQR {seconds(row['solve_iqr'])}]  reached {kind}: {row['successes']}/{row['seeds']}")
+
+        # one circuit: small problems of the same family, against their exact optimum
+        for n, k in self.settings.get("qaoa_circuits", []):
+            instance = self.instance(n, k)
+            optimum = run_module(instance, ModuleConfig(platform=exact))
+            for ansatz, label in QAOA_CIRCUITS.items():
+                add(instance, ansatz, label, {"qaoa_ansatz": ansatz}, self.settings["qaoa_seeds"],
+                    optimum.best, optimum.e_solver, "exact")
+        # windows: the annealers' large problems and their references
+        seeds = self.settings.get("qaoa_window_seeds", 0)
+        for n, k in self.problem_keys() if seeds else []:
+            problem = self.problems.get((n, k), {})
+            if "reference_energy" not in problem:
+                raise RuntimeError("reference answers are missing")
+            add(self.instance(n, k), "window", "QAOA windows", {"qaoa_window": qaoa_window_for(k)},
+                seeds, problem["reference_team"], problem["reference_energy"], problem["reference_kind"])
+
+        # memory: one case per size, each in a fresh process
+        cases = {}
+        for n, k in self.settings.get("qaoa_circuits", []):
+            cases.setdefault(("standard", n), (k, {"qaoa_ansatz": "standard"}, "QAOA, one circuit"))
+        for n, k in self.problem_keys() if seeds else []:
+            cases.setdefault(("window", n), (k, {"qaoa_window": qaoa_window_for(k)}, "QAOA windows"))
+        for (_, n), (k, settings, label) in cases.items():
+            arrays = str(ep.save_arrays(self.instance(n, k), self.out / "instances"))
+            row = {"n": n, "k": k, "solver": label}
+            row.update(ep.memory_in_subprocess({"n": n, "k": k, "platform": "qaoa", "settings": settings,
+                                                "arrays": arrays}))
+            row["state_vector_bytes"] = 8 * 2 ** row["qubits"]  # one complex float32 per basis state
+            memory.append(row)
+            log(f"  memory n={n:<5} {label:18s} {row['qubits']} qubits, state vector "
+                f"{size(row['state_vector_bytes'])}, CUDA-Q process +{size(row['worker_peak_growth'])}")
+
+        self.results["qaoa"] = {"rows": rows, "memory": memory, "notes": notes}
+        self.save_csv("qaoa.csv", rows)
+        self.save_csv("qaoa_memory.csv", memory)
+        with (self.out / "qaoa_runs.jsonl").open("w", encoding="utf-8") as f:
+            f.writelines(json.dumps(r) + "\n" for r in records)
+        unstable = [r for r in rows if not r["same_answer_every_run"]]
+        if unstable:
+            raise RuntimeError(f"{len(unstable)} qaoa case(s) changed their answer between runs of one seed")
+        circuits = sum(r["variant"] != "window" for r in rows)
+        return (f"{circuits} single-circuit and {len(rows) - circuits} window cases, "
+                f"{len(records)} timed runs")
+
     def stage_memory(self) -> str:
         rows = []
         for n, k in self.problem_keys():
@@ -609,6 +781,7 @@ class Evaluation:
                 specs += [{"n": n, "k": k, "platform": platform, "chains": c, "sweeps": sweeps,
                            "T0": t0, "T1": t1} for c in chains]
             for platform, keys in (("exact_cpu", self.settings["exact_cpu_timing"]),
+                                   ("exact_avx2", self.settings["exact_cpu_timing"]),
                                    ("exact_cuda", self.settings["exact_gpu_timing"])):
                 if (n, k) in keys and not self.platforms.get(platform):
                     specs.append({"n": n, "k": k, "platform": platform, "chains": 1, "sweeps": 1})
@@ -675,6 +848,7 @@ class Evaluation:
         lines += self.report_exact()
         lines += self.report_speed()
         lines += self.report_tta()
+        lines += self.report_qaoa()
         lines += self.report_memory()
         lines += self.report_hardware()
         lines += ["## Differences from the proposal", "",
@@ -697,8 +871,8 @@ class Evaluation:
         agreement = self.results.get("agreement")
         if agreement:
             lines += ["", "Same seed, 64 chains: every annealer must make the same accept/reject decisions "
-                      "(first 20,000 per chain) and return the same team, energy and counts; exact_cpu and "
-                      "exact_cuda the same team, energy and tie count.", "",
+                      "(first 20,000 per chain) and return the same team, energy and counts; the exact "
+                      "searches the same team, energy and tie count as exact_cpu.", "",
                       md_table(["n", "k", "Compared", "Identical"],
                                [[r["n"], r["k"], r["platforms"], "yes" if r["identical"] else "NO"]
                                 for r in agreement])]
@@ -737,7 +911,11 @@ class Evaluation:
                          seconds(r["kernel_median"]),
                          rate(r["msteps_per_s_solve"] / 1000), f"{speedup:.1f}x" if speedup else "-"])
         return ["## Exact search", "",
-                "Solve time: CPU the whole search; CUDA the copies plus the kernels.", "",
+                "Solve time: CPU the whole search; CUDA the copies plus the kernels. Both CPU searches "
+                "use one thread. \"exact, AVX2\" scores four last drugs at a time and also sums part of "
+                "each team's shared first k - 1 drugs only once, which exact C++ redoes for every "
+                "team, so its lead is not from the vector instructions alone "
+                "(docs/modules/exact-avx2.md).", "",
                 md_table(["n", "k", "Solver", "Teams", "Solve (median)", "IQR", "Kernel", "G teams/s",
                           "vs exact C++"], rows), ""]
 
@@ -855,6 +1033,8 @@ class Evaluation:
             return []
         df = pd.DataFrame(best)
         platforms = [p for p in SA_PLATFORMS if p in set(df["platform"])]
+        quantum = {(r["n"], r["k"]): r for r in self.results.get("qaoa", {}).get("rows", [])
+                   if r["variant"] == "window"}
         rows = []
         for (n, k), group in df.groupby(["n", "k"]):
             kind = self.problems.get((n, k), {}).get("reference_kind", "-")
@@ -870,16 +1050,78 @@ class Evaluation:
                 else:
                     row.append(f"{seconds(r['t_answer'])} ({r['chains']:,} ch, "
                                f"{r['successes']}/{r['runs']})")
+            if quantum:
+                q = quantum.get((n, k))
+                row.append("-" if q is None else
+                           (f"never (0/{q['seeds']})" if q["successes"] == 0 else
+                            f"{seconds(q['t_answer'])} ({q['successes']}/{q['seeds']})"))
             rows.append(row)
+        headers = ["n", "k", "Reference", *[LABEL[p] for p in platforms]]
+        if quantum:
+            headers.append("QAOA windows")
         lines = ["## Time to answer", "",
                  "Time to be 99% sure of reaching the reference answer: t_run x ceil(ln 0.01 / ln(1 - p)), "
                  f"with t_run the median solver call over {self.settings['tta_seeds']} seeds and p the share "
                  "of seeds that reached it. Each platform at its best chain count (in brackets, with "
                  "successes/seeds). \"never\" means no setting reached it. `tta_settings.csv` has every "
-                 "setting, `tta_kernel_only.csv` the same with GPU kernel time.", "",
-                 md_table(["n", "k", "Reference", *[LABEL[p] for p in platforms]], rows), ""]
+                 "setting, `tta_kernel_only.csv` the same with GPU kernel time."
+                 + (" \"QAOA windows\" has one setting (below), so no chain count; its seeds are fewer."
+                    if quantum else ""), "",
+                 md_table(headers, rows), ""]
         for note in self.results.get("tta_notes", []):
             lines.append(f"- {note}")
+        return lines + [""]
+
+    def report_qaoa(self) -> list[str]:
+        quantum = self.results.get("qaoa")
+        if not quantum:
+            return []
+        lines = ["## Quantum solver (QAOA)", "",
+                 "CUDA-Q **simulates** the quantum circuit on the GPU; no quantum hardware is used. Each drug "
+                 "is one qubit. \"Standard\" mixes with X gates and adds a penalty for picking the wrong "
+                 "number of drugs; \"XY\" starts from teams of exactly k drugs and keeps the count, so every "
+                 f"sample is a valid team. Each case: {ep.WARMUPS} warm-up runs, then one run per seed. "
+                 "\"Solve\" is the median whole C++ solve (tuning the angles and sampling), with the "
+                 "interquartile range. The CPU thread is not pinned in this stage: CUDA-Q tunes the angles "
+                 "on the CPU. Time to answer as above, with p the share of seeds that reached the reference "
+                 "(`qaoa.csv` has its 95% range).", ""]
+        circuits = [r for r in quantum["rows"] if r["variant"] != "window"]
+        if circuits:
+            lines += ["**One circuit** (up to 26 drugs), against the exact optimum", "",
+                      md_table(["n", "k", "Circuit", "Qubits", "Solve [IQR]", "Reached optimum",
+                                "Valid samples", "Time to answer"],
+                               [[r["n"], r["k"], r["solver"].replace(", one circuit", ""), r["qubits"],
+                                 f"{seconds(r['solve_median'])} [{seconds(r['solve_iqr'])}]",
+                                 f"{r['successes']}/{r['seeds']}", f"{r['valid_samples']:.1%}",
+                                 seconds(r["t_answer"])] for r in circuits]), ""]
+        windows = [r for r in quantum["rows"] if r["variant"] == "window"]
+        if windows:
+            lines += ["**Windows**, on the annealers' large problems", "",
+                      "Each circuit covers the current team plus a few other drugs (10 qubits; 12 for "
+                      "k >= 7). The first team is the greedy one, and a window's answer replaces it only if "
+                      "it is better, so \"Beat greedy\" counts the seeds in which the circuits improved on "
+                      "that start. Where the greedy start already equals the reference, reaching it says "
+                      "nothing about the circuits. This is the default window mode. The stronger search (XY windows with "
+                      "kicks and restarts) takes about 1-2 minutes per solve on an RTX 5070 Ti, so it is "
+                      "not run here (`python/summary_study.py --extended` runs it).", "",
+                      md_table(["n", "k", "Qubits", "Solve [IQR]", "Reached reference", "Reference",
+                                "Best found", "Greedy start", "Beat greedy", "Time to answer"],
+                               [[r["n"], r["k"], r["qubits"],
+                                 f"{seconds(r['solve_median'])} [{seconds(r['solve_iqr'])}]",
+                                 f"{r['successes']}/{r['seeds']} ({r['reference_kind']})",
+                                 f"{r['reference_energy']:.4f}", f"{r['best_energy']:.4f}",
+                                 f"{r.get('start_energy', math.nan):.4f}",
+                                 f"{r.get('seeds_beating_start', 0)}/{r['seeds']}",
+                                 seconds(r["t_answer"])] for r in windows]), ""]
+        if quantum["memory"]:
+            lines += ["**Quantum solver memory**, one case per size, each in a fresh process", "",
+                      "The state vector (computed: 8 bytes x 2^qubits) lives on the GPU. CUDA-Q runs in "
+                      "its own worker process, so its peak growth during the solve is measured there; it "
+                      "includes starting CUDA-Q.", "",
+                      md_table(["n", "k", "Solver", "Qubits", "State vector", "CUDA-Q process growth"],
+                               [[r["n"], r["k"], r["solver"], r["qubits"], size(r["state_vector_bytes"]),
+                                 size(r["worker_peak_growth"])] for r in quantum["memory"]]), ""]
+        lines += [f"- {note}" for note in quantum["notes"]]
         return lines + [""]
 
     def report_memory(self) -> list[str]:
@@ -948,6 +1190,8 @@ class Evaluation:
         self.run_stage("Exact search timing", self.stage_exact_timing)
         self.run_stage("Speed: latency and throughput (proposal timing method)", self.stage_timing)
         self.run_stage("Time to answer", self.stage_time_to_answer)
+        # after time to answer, which may find a better "best known" reference
+        self.run_stage("Quantum solver (QAOA)", self.stage_qaoa)
         self.run_stage("Peak memory", self.stage_memory)
         self.run_stage("GPU hardware counters (Nsight Compute)", self.stage_hardware)
         path = self.report()

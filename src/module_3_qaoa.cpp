@@ -184,12 +184,15 @@ py::dict solve(py::object instance, py::object config) {
                 const int kicks = report.kicks + one.kicks;
                 std::vector<qaoa::SolveReport> all = std::move(report.reports);
                 all.insert(all.end(), one.reports.begin(), one.reports.end());
+                std::vector<std::vector<int>> wins = std::move(report.windows);
+                wins.insert(wins.end(), one.windows.begin(), one.windows.end());
                 if (one.found && (!report.found || one.state.energy < report.state.energy - 1e-12)) {
                     report = std::move(one);
                     best_restart = r;
                 }
                 report.rounds = rounds, report.improvements = improvements, report.kicks = kicks;
                 report.reports = std::move(all);
+                report.windows = std::move(wins);
             }
             decomposed = true;
         } else {
@@ -256,6 +259,14 @@ py::dict solve(py::object instance, py::object config) {
         d["restarts"] = cfg.decomposition.restarts;
         d["best_restart"] = best_restart;
         d["kicks"] = report.kicks;  // summed over restarts
+        // every window's drugs (instance indices), all restarts, in order: for coverage diagnostics
+        std::vector<std::vector<int>> windows;
+        for (const auto& w : report.windows) {
+            std::vector<int> drugs;
+            for (int v : w) drugs.push_back(problem.var_map[v]);
+            windows.push_back(drugs);
+        }
+        d["windows"] = windows;
         d["rule"] = cfg.decomposition.rule;
         d["impact"] = cfg.decomposition.impact;
         std::vector<double> sub_valid_share, sub_best_energy;

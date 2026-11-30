@@ -18,7 +18,7 @@ Built for the CSC612M Computer Architecture integrating project (1st Term, SY 20
 
 - [`docs/overview.md`](docs/overview.md) — what the pipeline does, stage by stage, and where each platform stands today
 - [`docs/architecture.md`](docs/architecture.md) — file layout and where each piece of logic lives
-- [`docs/modules/`](docs/modules) — one doc per `python/` module, plus [`sa-avx2.md`](docs/modules/sa-avx2.md) for the AVX2 assembly backend and its speedups
+- [`docs/modules/`](docs/modules) — one doc per `python/` module, plus [`sa-avx2.md`](docs/modules/sa-avx2.md) for the AVX2 assembly backend and its speedups and [`exact-avx2.md`](docs/modules/exact-avx2.md) for the AVX2 exact search
 - [`docs/setup/cuda-q.md`](docs/setup/cuda-q.md) — installing CUDA-Q / `nvq++` (Arch Linux, Windows via WSL 2) for the `qaoa` platform
 - [`docs/setup/run-on-another-machine.md`](docs/setup/run-on-another-machine.md) — exact commands to build, test and run every study on another (bigger-GPU) machine and send the results back
 - API reference: run `doxygen` in the repository root (config in [`Doxyfile`](Doxyfile)) and open `docs/doxygen/html/index.html`. It covers the C/C++ headers and sources and the Python modules
@@ -40,7 +40,7 @@ wsl ./run.sh
 
 It needs the build tools (`sudo apt-get install -y cmake ninja-build nasm g++`), `nvcc` and an NVIDIA GPU for the CUDA platforms (for an RTX 50-series GPU, CUDA 12.8 or newer compiles for it directly; with an older `nvcc` the build falls back to portable GPU code), and [CUDA-Q](docs/setup/cuda-q.md) for `qaoa`. The first build creates a Python environment in `~/.venvs/csc612m-ad-combo`; builds go in `build-linux/`. Neither touches the Windows `.venv\` and `build\` of `run.bat` in the same folder, so don't run `uv sync` or `uv run` there from WSL (they would rebuild `.venv`).
 
-The menu's **P runs the whole test pipeline** for C, AVX2 and CUDA: build, tests, the real data, cross-platform agreement, reference answers, speed with the proposal's timing method, time to answer, peak memory, GPU counters and one report (the same as `./run.sh --pipeline quick` or `full`; see [`docs/modules/evaluation.md`](docs/modules/evaluation.md)). The other items are: scalar vs AVX2 (and CUDA) on a random problem, the real data, the speed benchmark, the tests, and rebuild. `./run.sh <options>` passes options straight to `python/main.py`, and `./run.sh --py <script>` runs any project script.
+The menu's **P runs the whole test pipeline** for C, AVX2, CUDA and the quantum solver (where CUDA-Q is built): build, tests, the real data, cross-platform agreement, reference answers, speed with the proposal's timing method, time to answer, the quantum solver, peak memory, GPU counters and one report (the same as `./run.sh --pipeline quick` or `full`; see [`docs/modules/evaluation.md`](docs/modules/evaluation.md)). The other items are: scalar vs AVX2 (and CUDA) on a random problem, the real data, the speed benchmark, the tests, rebuild, and the quantum solver against exact search. `./run.sh <options>` passes options straight to `python/main.py`, and `./run.sh --py <script>` runs any project script.
 
 On Windows without WSL, `run.bat` offers the same menu with a native build (everything except `qaoa`, which needs CUDA-Q).
 

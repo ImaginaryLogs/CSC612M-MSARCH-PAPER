@@ -198,6 +198,7 @@ struct DecomposedReport {
     std::vector<double> round_energies; ///< state energy after each round (non-increasing once valid)
     double start_energy = 0.0;          ///< energy of the starting state
     int kicks = 0;                      ///< perturbations applied (iterated local search)
+    std::vector<std::vector<int>> windows;  ///< free variables of every sub-problem, in order (diagnostics)
     std::vector<SolveReport> reports;   ///< every sub-solve, in order
 };
 

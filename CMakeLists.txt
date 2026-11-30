@@ -82,8 +82,9 @@ if(AD_BUILD_AVX2)
     enable_language(ASM_NASM)
   else()
     message(WARNING
-      "NASM not found, so the AVX2 backend (sa_avx2, sa_avx2_test, sa_bench, module_2_avx) "
-      "is not built. Install NASM (https://www.nasm.us) or configure with -DAD_BUILD_AVX2=OFF.")
+      "NASM not found, so the AVX2 backends (sa_avx2, sa_avx2_test, sa_bench, exact_avx2, "
+      "module_2_avx, module_1_avx) are not built. Install NASM (https://www.nasm.us) or "
+      "configure with -DAD_BUILD_AVX2=OFF.")
     set(AD_BUILD_AVX2 OFF)
   endif()
 endif()
@@ -97,6 +98,14 @@ if(AD_BUILD_AVX2)
     target_compile_options(sa_avx2 PRIVATE $<$<COMPILE_LANGUAGE:C>:-O2 -Wall -Wextra>)
   endif()
   ad_track_allocations(sa_avx2)
+
+  # exact_avx2: exact_cpu's brute-force search with each team's last drug scored four at a
+  # time (src/asm/exact_avx2.asm, driven by src/exact_avx2.cpp). Same team, energy bit for
+  # bit and tie count as exact_cpu (tests/test_exact_avx2.py).
+  add_library(exact_avx2 STATIC src/exact_avx2.cpp src/asm/exact_avx2.asm)
+  target_include_directories(exact_avx2 PUBLIC include)
+  target_link_libraries(exact_avx2 PRIVATE sa_avx2) # sa_avx2_supported()
+  set_target_properties(exact_avx2 PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
   add_executable(sa_avx2_test tests/sa_avx2_test.c)
   target_link_libraries(sa_avx2_test PRIVATE sa_avx2)
@@ -217,11 +226,14 @@ if(AD_BUILD_PYTHON)
   set(ad_python_modules module_1 module_2)
 
   # module_2_avx: the AVX2 SA backend, platform "avx2" (src/module_2_avx.cpp adapting
-  # src/sa_avx2.c + src/asm/sa_avx2.asm).
+  # src/sa_avx2.c + src/asm/sa_avx2.asm), and module_1_avx: the AVX2 exact search,
+  # platform "exact_avx2" (src/module_1_avx.cpp).
   if(AD_BUILD_AVX2)
     pybind11_add_module(module_2_avx src/module_2_avx.cpp)
     target_link_libraries(module_2_avx PRIVATE sa_avx2)
-    list(APPEND ad_python_modules module_2_avx)
+    pybind11_add_module(module_1_avx src/module_1_avx.cpp)
+    target_link_libraries(module_1_avx PRIVATE exact_avx2)
+    list(APPEND ad_python_modules module_2_avx module_1_avx)
   endif()
 
   # module_4_cuda: platforms "exact_cuda" (src/exact_cuda.cu), "cuda" (src/sa_cuda.cu) and

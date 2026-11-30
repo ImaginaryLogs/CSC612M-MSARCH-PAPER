@@ -381,6 +381,8 @@ What they say about the explanations above:
 
 **The saved study** (`data/cuda_sa_report.md`, `cuda_sa_runs.jsonl`, `cuda_sa_energy.jsonl`, figures `60`–`61`) came with commit `dc5317d`. It was measured on an RTX 3050 Ti Laptop under Linux with an **earlier pair of CUDA kernels** (platforms `cuda` and `cuda_warp`), which the kernels described here replace. Its speed and energy figures are therefore not these kernels'. `cuda_warp` is still accepted as another name for `cuda_v2`. The script will not add new runs to those files; give it `--out`.
 
+**The later extended study** (`data/summary_ext_report.md`, `summary_ext_runs.jsonl`, figure `71_scaling_ext`) and [`nsight_systems_summary.md`](../profiling/nsight_systems_summary.md) come from the `QA-validation` branch, whose GPU code is that earlier pair, on the same kind of laptop. Their CUDA figures are not these kernels' either.
+
 The two pairs were compared on this PC on 2026-11-30:
 - Both made the same decisions as `scalar` (8 problems).
 - The kernels here were faster in all 26 timed cases: by whole call, v1 3.1–7.8× and v2 1.3–3.0×.

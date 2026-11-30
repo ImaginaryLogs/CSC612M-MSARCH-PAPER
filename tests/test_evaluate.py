@@ -149,6 +149,42 @@ def test_agreement_reports_what_differs() -> None:
     assert evaluate.compare_runs(a, b) == ["proposal or accept count", "accept/reject decisions"]
 
 
+# ---- the quantum solver (no CUDA-Q needed: the runs are faked) ----------------------------------
+
+def test_qaoa_runs_warm_up_with_seed_1_then_once_per_seed() -> None:
+    calls = []
+
+    def run(instance, config):
+        calls.append(config.seed)
+        return _fake("qaoa", seed=config.seed, t=0.1 * config.seed, energy=-1.0)
+
+    runs, same = evaluate.measure_qaoa(synthetic_instance(8, 2, seed=1), {}, 3, run=run)
+    assert calls == [1] * ep.WARMUPS + [1, 2, 3]
+    assert [r.seed for r in runs] == [1, 2, 3] and same
+
+
+def test_qaoa_notices_a_seeded_run_that_does_not_repeat() -> None:
+    answers = iter([-1.0, -2.0, -2.0, -2.0, -2.0])  # the first warm-up differs
+    _, same = evaluate.measure_qaoa(synthetic_instance(8, 2, seed=1), {}, 2,
+                                    run=lambda instance, config: _fake("qaoa", energy=next(answers)))
+    assert not same
+
+
+def test_qaoa_summary_counts_hits_and_misses() -> None:
+    inst = synthetic_instance(8, 2, seed=1)
+    runs = [_fake("qaoa", seed=s, t=t, energy=e, valid_share=0.5, qubits=8)
+            for s, t, e in [(1, 0.2, -2.0), (2, 0.4, -1.0), (3, 0.6, -2.0 + 1e-6), (4, 0.8, math.nan)]]
+    row = evaluate.qaoa_summary(inst, "standard", "QAOA standard, one circuit", runs, True, -2.0, "exact")
+    assert (row["successes"], row["seeds"], row["runs_without_a_valid_team"]) == (2, 4, 1)
+    assert row["solve_median"] == pytest.approx(0.5) and row["qubits"] == 8
+    assert row["t_answer"] == pytest.approx(0.5 * evaluate.repeats_needed(0.5))
+    assert row["best_energy"] == -2.0 and "start_energy" not in row
+
+
+def test_qaoa_window_always_leaves_room_outside_the_team() -> None:
+    assert [evaluate.qaoa_window_for(k) for k in (3, 5, 7, 8, 12)] == [10, 10, 12, 12, 16]
+
+
 # ---- peak memory -------------------------------------------------------------------------------
 
 def test_scalar_peak_memory_is_exactly_its_allocations() -> None:
@@ -222,7 +258,8 @@ def test_the_pipeline_runs_end_to_end(tmp_path: Path) -> None:
     tiny = {"sizes": [16], "ks": [2, 3], "cpu_chains": [1, 4], "gpu_chains": [1, 64],
             "tta_seeds": 3, "tta_cpu_chains": [1, 4], "tta_gpu_chains": [64],
             "exact_budget_gpu": 1e6, "exact_budget_cpu": 500, "best_known_chains": 64,
-            "exact_cpu_timing": [(16, 3)], "exact_gpu_timing": [(16, 3)], "memory_gpu_chains": [8]}
+            "exact_cpu_timing": [(16, 3)], "exact_gpu_timing": [(16, 3)], "memory_gpu_chains": [8],
+            "qaoa_circuits": [(8, 2)], "qaoa_seeds": 2, "qaoa_window_seeds": 1}
     run = evaluate.Evaluation("quick", tmp_path / "out", None, skip_tests=True, nsight=False,
                               ncu_dir=tmp_path / "no-reports", settings=tiny)
     assert run.run() == 0, json.dumps(run.stages, indent=2)
@@ -243,3 +280,19 @@ def test_the_pipeline_runs_end_to_end(tmp_path: Path) -> None:
     assert kinds[1] == ("exact" if not run.platforms.get("exact_cuda") else "best known")
     timed = (out / "timing_runs.jsonl").read_text().splitlines()
     assert len(timed) == ep.RUNS * len(pd.read_csv(out / "timing.csv"))
+    # where the AVX2 exact search is built, it is timed and checked against exact_cpu
+    if not run.platforms["exact_avx2"]:
+        assert "exact_avx2" in set(pd.read_csv(out / "exact_timing.csv")["platform"])
+        assert pd.read_csv(out / "agreement.csv")["platforms"].str.contains("exact_avx2").any()
+        assert "exact, AVX2" in report
+    # the quantum stage runs where qaoa is built (WSL/Linux with CUDA-Q), else it is skipped
+    if run.platforms["qaoa"]:
+        assert results["Quantum solver (QAOA)"] == "SKIP" and "## Quantum solver" not in report
+        return
+    assert results["Quantum solver (QAOA)"] == "PASS", json.dumps(run.stages, indent=2)
+    quantum = pd.read_csv(out / "qaoa.csv")
+    # one circuit in both forms at n = 8, and windows on both large problems
+    assert sorted(quantum["variant"]) == ["standard", "window", "window", "xy"]
+    assert "## Quantum solver (QAOA)" in report and "QAOA windows" in report.split("## Quantum solver")[0]
+    assert len(pd.read_csv(out / "qaoa_memory.csv")) == 2
+    assert len((out / "qaoa_runs.jsonl").read_text().splitlines()) == 2 * 2 + 2 * 1

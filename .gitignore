@@ -9,3 +9,4 @@ __pycache__/
 python/*.preload
 /docs/doxygen/
 /docs/refs/*
+/docs/profiling/*.sqlite

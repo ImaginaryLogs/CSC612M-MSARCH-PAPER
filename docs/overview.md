@@ -32,6 +32,7 @@ data_collectors.py  ->  Instance  ->  module_interface.py (per platform)  ->  va
 | Platform | What it is | Status |
 |---|---|---|
 | `exact_cpu` | C++ brute force: every `k`-combination, `O(C(n,k)*k^2)` — the verified oracle every other platform is checked against | **Built** (`include/module.hpp` + `src/module_1.cpp`) |
+| `exact_avx2` | The same exact search, each team's last drug scored four at a time in NASM assembly (`ymm` registers) | **Built** (`src/asm/exact_avx2.asm` + `src/exact_avx2.cpp` + `src/module_1_avx.cpp`); same team, energy and tie count as `exact_cpu`, bit for bit — see [`modules/exact-avx2.md`](modules/exact-avx2.md) |
 | `scalar` | Simulated annealing (swap moves), plain scalar C — the reference the SIMD/GPU versions must match decision-for-decision | **Built**, float mode (`src/sa_scalar.c` + `src/module_2.cpp`); integer deterministic mode still open — see `docs/TODO.md` |
 | `avx2` | The same SA, hot loop in NASM assembly (`ymm` registers): g update, 8-lane Philox, 8-wide speculative accept test | **Built** (`src/asm/sa_avx2.asm` + `src/sa_avx2.c` + `src/module_2_avx.cpp`); same decisions as `scalar`, 2.2–3.7× faster — see [`modules/sa-avx2.md`](modules/sa-avx2.md) |
 | `cuda` | SA with many independent chains, one GPU thread per chain (v1) | **Built** (`src/sa_cuda.cu` + `src/module_4_cuda.cpp`); same decisions as `scalar` and `avx2` — see [`modules/sa-cuda.md`](modules/sa-cuda.md) |

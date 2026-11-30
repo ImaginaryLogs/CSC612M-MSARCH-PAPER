@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 
 @dataclass
 class ModuleConfig:
-    platform: str  ##< "scalar" | "avx2" | "cuda" | "cuda_v2" | "qaoa" | "exact_cpu" | "exact_cuda"
+    platform: str  ##< "scalar" | "avx2" | "cuda" | "cuda_v2" | "qaoa" | "exact_cpu" | "exact_avx2" | "exact_cuda"
     seed: int = 0
     chains: int = 1
     sweeps: int = 1000
@@ -90,9 +90,9 @@ class RunResultsMessage:
 
 ## Which compiled extension implements each platform. Platforms not listed here have
 #  no native module.
-_NATIVE_MODULES = {"exact_cpu": "module_1", "scalar": "module_2", "avx2": "module_2_avx",
-                   "qaoa": "module_3_qaoa", "exact_cuda": "module_4_cuda", "cuda": "module_4_cuda",
-                   "cuda_v2": "module_4_cuda"}
+_NATIVE_MODULES = {"exact_cpu": "module_1", "exact_avx2": "module_1_avx", "scalar": "module_2",
+                   "avx2": "module_2_avx", "qaoa": "module_3_qaoa", "exact_cuda": "module_4_cuda",
+                   "cuda": "module_4_cuda", "cuda_v2": "module_4_cuda"}
 
 ## Other names accepted for a platform. "cuda_warp" is what an earlier warp-per-chain
 #  kernel was called (the runs saved in data/cuda_sa_runs.jsonl use it). A run asked for
@@ -169,10 +169,17 @@ class _IsolatedModule:
 
     def rss_bytes(self) -> int:
         """!@brief The worker's resident memory in bytes (0 if it has exited)."""
+        return self._status_bytes("VmRSS:")
+
+    def peak_rss_bytes(self) -> int:
+        """!@brief The worker's peak resident memory so far in bytes (0 if unknown)."""
+        return self._status_bytes("VmHWM:")
+
+    def _status_bytes(self, field_name: str) -> int:
         try:
             with open(f"/proc/{self._proc.pid}/status") as f:
                 for line in f:
-                    if line.startswith("VmRSS:"):
+                    if line.startswith(field_name):
                         return int(line.split()[1]) * 1024
         except OSError:
             pass

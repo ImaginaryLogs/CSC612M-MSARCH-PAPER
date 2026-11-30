@@ -395,13 +395,16 @@ def memory_worker(spec: dict) -> dict:
     """!
     @brief Runs one solve and reports its memory. Meant for a fresh process, so the
            operating system's peak and the GPU driver's free-memory drop belong to it.
-    @param spec {"n", "k", "platform", "chains", "sweeps", "T0", "T1", "seed"}, and
+    @param spec {"n", "k", "platform", "chains", "sweeps", "T0", "T1", "seed"} (for "qaoa",
+           "settings": ModuleConfig's qaoa_* fields, instead of chains to T1), and
            "arrays", a folder from save_arrays(). Loading w and P from it, rather than
            generating them, keeps the process's peak below what the solver needs; without
            it the instance is generated, whose temporary arrays can hide the solver's.
     @return The solver's own figures (mem_*), and how much the process's peak working set
             and commit grew during the solve. For the GPU platforms that growth includes
-            the CUDA runtime, which starts with the first solve.
+            the CUDA runtime, which starts with the first solve. For "qaoa", which runs in
+            CUDA-Q's own worker process, the circuit's qubits and how much that worker's
+            peak grew.
     """
     from module_interface import _native_module
 
@@ -412,7 +415,12 @@ def memory_worker(spec: dict) -> dict:
                             w=np.load(folder / "w.npy"), P=np.load(folder / "P.npy"))
     else:
         instance = large_problem(spec["n"], spec["k"])
-    _native_module(spec["platform"])  # loading the module is not part of the solve
+    module = _native_module(spec["platform"])  # loading the module is not part of the solve
+    if spec["platform"] == "qaoa":
+        before = module.peak_rss_bytes()
+        result = run_module(instance, ModuleConfig(platform="qaoa", seed=spec.get("seed", 1),
+                                                   **spec.get("settings", {})))
+        return {"qubits": result.extra["qubits"], "worker_peak_growth": module.peak_rss_bytes() - before}
     before = process_peak_bytes()
     result = run_module(instance, ModuleConfig(
         platform=spec["platform"], seed=spec.get("seed", 0), chains=spec["chains"],

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Builds every native module on Linux, including WSL -- module_1 (exact_cpu), module_2
-# (scalar SA), module_2_avx (AVX2 SA, needs NASM), module_4_cuda (exact_cuda, cuda,
-# cuda_v2; needs nvcc) and module_3_qaoa (qaoa, needs CUDA-Q) -- and copies them next to
-# python/main.py so `import module_1` etc. work. ./run.sh calls this.
+# Builds every native module on Linux, including WSL -- module_1 (exact_cpu), module_1_avx
+# (AVX2 exact search, needs NASM), module_2 (scalar SA), module_2_avx (AVX2 SA, needs
+# NASM), module_4_cuda (exact_cuda, cuda, cuda_v2; needs nvcc) and module_3_qaoa (qaoa,
+# needs CUDA-Q) -- and copies them next to python/main.py so `import module_1` etc. work.
+# ./run.sh calls this.
 #
 # The CMake build goes in build-linux/ and the Python environment in AD_VENV (default
 # ~/.venvs/csc612m-ad-combo). Neither touches the build\ and .venv\ that run.bat makes
@@ -59,7 +60,7 @@ for tool in cmake ninja g++; do
     exit 1
   fi
 done
-command -v nasm >/dev/null || echo "note: nasm is missing, so platform 'avx2' will not be built (sudo apt-get install nasm)" >&2
+command -v nasm >/dev/null || echo "note: nasm is missing, so platforms 'avx2' and 'exact_avx2' will not be built (sudo apt-get install nasm)" >&2
 
 # --- the Python environment ----------------------------------------------------------
 venv="${AD_VENV:-$HOME/.venvs/csc612m-ad-combo}"
@@ -130,12 +131,13 @@ fi
 cmake "${cmake_args[@]}"
 cmake --build build-linux --config Release
 
-for name in module_1 module_2 module_2_avx module_4_cuda; do
+for name in module_1 module_1_avx module_2 module_2_avx module_4_cuda; do
   # "${name}.*" (with the dot) so that module_2 does not also match module_2_avx.
   native_module="$(find build-linux/Release -maxdepth 1 \( -name "${name}.*.so" -o -name "${name}.so" \) -print -quit)"
   if [[ -z "$native_module" ]]; then
-    if [[ "$name" == module_2_avx ]]; then
-      echo "note: module_2_avx was not built (it needs NASM); platform 'avx2' is unavailable" >&2
+    if [[ "$name" == module_2_avx || "$name" == module_1_avx ]]; then
+      platform=avx2; [[ "$name" == module_1_avx ]] && platform=exact_avx2
+      echo "note: $name was not built (it needs NASM); platform '$platform' is unavailable" >&2
       continue
     fi
     if [[ "$name" == module_4_cuda ]]; then
