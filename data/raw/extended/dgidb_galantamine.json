@@ -1,0 +1,133 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "GALANTAMINE HYDROBROMIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "IDH1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ACHE"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GALANTAMINE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CHRNB4"
+              }
+            },
+            {
+              "gene": {
+                "name": "ACHE"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA2"
+              }
+            },
+            {
+              "gene": {
+                "name": "BCHE"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNG"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA7"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2D6"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA1"
+              }
+            },
+            {
+              "gene": {
+                "name": "APOE"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNB2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKCE"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA4"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA5"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA9"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNE"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA10"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA6"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRND"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNB3"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

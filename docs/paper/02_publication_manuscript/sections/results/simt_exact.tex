@@ -1,0 +1,28 @@
+% Results: simt_exact -- \input by main.tex
+\subsection{SIMT: CUDA versus C++ exact search}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Exact search: median kernel time of 5 runs, idle GPU, same laptop.}
+\label{tab:exact}
+\begin{tabular}{rrrrrr}
+\toprule
+$n$ & $k$ & $\binom{n}{k}$ & exact\_cpu & exact\_cuda & speedup \\
+\midrule
+30  & 5 & 142{,}506 & 2.07 ms & 0.42 ms  & 4.9$\times$ \\
+40  & 8 & 76.9 M    & 1.55 s  & 90.5 ms  & 17.1$\times$ \\
+100 & 4 & 3.92 M    & 26.2 ms & 1.70 ms  & 15.5$\times$ \\
+200 & 3 & 1.31 M    & 5.85 ms & 0.42 ms  & 13.9$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The GPU exact search is 4.9--17$\times$ faster than the C++ oracle (\cref{tab:exact}, \cref{fig:runtime}); the smallest instance has too few teams to fill the GPU. The gain is limited by FP64 throughput, which GeForce cards run at 1/64 of FP32. (An earlier measurement, taken while a QAOA run shared the GPU, gave 3--12$\times$.)
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{40_runtime.pdf}
+\caption{Runtime by platform and instance size.}
+\label{fig:runtime}
+\end{figure}

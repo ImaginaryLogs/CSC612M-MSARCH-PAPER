@@ -1,0 +1,83 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "LOSARTAN POTASSIUM",
+          "interactions": [
+            {
+              "gene": {
+                "name": "AGTR1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "LOSARTAN POTASSIUM",
+          "interactions": [
+            {
+              "gene": {
+                "name": "ZNF703"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC22A12"
+              }
+            },
+            {
+              "gene": {
+                "name": "AGTR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT2B7"
+              }
+            },
+            {
+              "gene": {
+                "name": "FBXW12"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CAMK1D"
+              }
+            },
+            {
+              "gene": {
+                "name": "NPHS1"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC17A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "STK39"
+              }
+            },
+            {
+              "gene": {
+                "name": "KIRREL2"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -73,17 +73,17 @@ CPU rows show the GPU idling while the CPU works; CPU energy needs RAPL (`cpu_nj
 
 ## 2. Time to answer, 99% (each platform at its fastest setting)
 
-| instance_id | n | k | platform | chains | sweeps | runs | successes | p_succ | t_run | repeats | t_answer |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| real_extended_n21_k7_seed1234 | 21 | 7 | cuda | 1024 | 30 | 20 | 20 | 1 | 0.0008228 | 1 | 0.0008228 |
-| real_extended_n21_k7_seed1234 | 21 | 7 | cuda_warp | 64 | 10 | 20 | 20 | 1 | 0.0001096 | 1 | 0.0001096 |
-| real_extended_n21_k7_seed1234 | 21 | 7 | scalar | 1 | 30 | 20 | 20 | 1 | 3.401e-05 | 1 | 3.401e-05 |
-| synthetic_n64_k5_seed11 | 64 | 5 | cuda | 1024 | 10 | 20 | 20 | 1 | 0.002956 | 1 | 0.002956 |
-| synthetic_n64_k5_seed11 | 64 | 5 | cuda_warp | 64 | 10 | 20 | 20 | 1 | 0.000214 | 1 | 0.000214 |
-| synthetic_n64_k5_seed11 | 64 | 5 | scalar | 1 | 100 | 20 | 18 | 0.9 | 0.0001903 | 2 | 0.0003806 |
-| synthetic_n128_k5_seed11 | 128 | 5 | cuda | 1024 | 10 | 20 | 20 | 1 | 0.01336 | 1 | 0.01336 |
-| synthetic_n128_k5_seed11 | 128 | 5 | cuda_warp | 64 | 30 | 20 | 20 | 1 | 0.001296 | 1 | 0.001296 |
-| synthetic_n128_k5_seed11 | 128 | 5 | scalar | 8 | 30 | 20 | 11 | 0.55 | 0.001085 | 6 | 0.006509 |
+| instance_id | n | k | platform | chains | sweeps | runs | successes | p_succ | p_lo | p_hi | t_run | repeats | t_answer | t_answer_lo | t_answer_hi |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| real_extended_n21_k7_seed1234 | 21 | 7 | cuda | 1024 | 30 | 20 | 20 | 1 | 0.8389 | 1 | 0.0008228 | 1 | 0.0008228 | 0.0008228 | 0.002468 |
+| real_extended_n21_k7_seed1234 | 21 | 7 | cuda_warp | 64 | 10 | 20 | 20 | 1 | 0.8389 | 1 | 0.0001096 | 1 | 0.0001096 | 0.0001096 | 0.0003287 |
+| real_extended_n21_k7_seed1234 | 21 | 7 | scalar | 1 | 30 | 20 | 20 | 1 | 0.8389 | 1 | 3.401e-05 | 1 | 3.401e-05 | 3.401e-05 | 0.000102 |
+| synthetic_n64_k5_seed11 | 64 | 5 | cuda | 1024 | 10 | 20 | 20 | 1 | 0.8389 | 1 | 0.002956 | 1 | 0.002956 | 0.002956 | 0.008869 |
+| synthetic_n64_k5_seed11 | 64 | 5 | cuda_warp | 64 | 10 | 20 | 20 | 1 | 0.8389 | 1 | 0.000214 | 1 | 0.000214 | 0.000214 | 0.000642 |
+| synthetic_n64_k5_seed11 | 64 | 5 | scalar | 1 | 100 | 20 | 18 | 0.9 | 0.699 | 0.9721 | 0.0001903 | 2 | 0.0003806 | 0.0003806 | 0.0007612 |
+| synthetic_n128_k5_seed11 | 128 | 5 | cuda | 1024 | 10 | 20 | 20 | 1 | 0.8389 | 1 | 0.01336 | 1 | 0.01336 | 0.01336 | 0.04009 |
+| synthetic_n128_k5_seed11 | 128 | 5 | cuda_warp | 64 | 30 | 20 | 20 | 1 | 0.8389 | 1 | 0.001296 | 1 | 0.001296 | 0.001296 | 0.003888 |
+| synthetic_n128_k5_seed11 | 128 | 5 | scalar | 8 | 30 | 20 | 11 | 0.55 | 0.3421 | 0.7418 | 0.001085 | 6 | 0.006509 | 0.00434 | 0.01193 |
 
 
 Success rate by setting:

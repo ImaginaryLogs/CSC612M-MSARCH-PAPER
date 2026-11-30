@@ -1,0 +1,72 @@
+% Results: cuda_sa -- \input by main.tex
+\subsection{SA on CUDA}
+\label{sec:cudasa-results}
+
+\textbf{Throughput.} \Cref{tab:cudasa} and \cref{fig:cudasa} give the annealing rate against the number of chains $R$. One chain on the GPU is 10--100$\times$ \emph{slower} than one scalar core: a single thread (v1) or warp (v2) cannot hide memory latency. With enough chains the GPU wins. v2 reaches 12.7--22.8$\times$ the scalar rate for $n=64$--$2048$ (at $R=16{,}384$) and saturates by $R\approx 4{,}096$. v1 matches v2 only at $n=64$, where all of $\lambda P$ (16~KB) stays in cache; from $n=256$ on, its uncoalesced row reads leave it 4--9$\times$ behind v2 and only 1.9--5.6$\times$ ahead of scalar. The two kernels make identical decisions, so these are pure throughput differences.
+
+\begin{table}[t]
+\centering
+\small
+\caption{SA annealing rate (million proposals/s; 11-sweep minus 1-sweep runs, kernel $\ge 0.3$~s). Scalar: one Ryzen 5 5600H core. GPU: RTX 3050 Ti Laptop.}
+\label{tab:cudasa}
+\begin{tabular}{rrrrr}
+\toprule
+$n$ & scalar & v1, best $R$ & v2, $R=64$ & v2, $R=16{,}384$ \\
+\midrule
+64   & 38.7 & 649 (4{,}096)  & 230  & 628 \\
+256  & 23.0 & 130 (16{,}384) & 146  & 526 \\
+1024 & 8.71 & 17.2 (4{,}096) & 40.0 & 154 \\
+2048 & 4.13 & 7.88 (4{,}096) & 18.6 & 52.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{60_cuda_sa_throughput.pdf}
+\caption{SA annealing rate versus number of chains $R$ for v1 (thread per chain) and v2 (warp per chain) on the RTX 3050 Ti Laptop GPU. Dashed: one scalar core of the Ryzen 5 5600H host.}
+\label{fig:cudasa}
+\end{figure*}
+
+\textbf{Time to answer.} \Cref{tab:tts} compares each platform at its fastest setting over 20 seeds. On the real instance ($n=21$) one scalar chain finds the optimum in 34~$\mu$s, faster than any GPU launch. From $n=64$ on, v2 wins: 1.8$\times$ at $n=64$ and 5.0$\times$ at $n=128$. There, 8 scalar chains of 30 sweeps succeed only 55\% [34--74] of the time, while 64 GPU chains succeed in every run.
+
+\begin{table}[t]
+\centering
+\small
+\caption{SA time to answer (TTS99), each platform at its fastest setting ($R$ chains, $S$ sweeps), 20 seeds. AVX2 runs on a different machine and is not included.}
+\label{tab:tts}
+\begin{tabular}{lrrr}
+\toprule
+$n$, $k$ & scalar & v1 (\texttt{cuda}) & v2 (\texttt{cuda\_warp}) \\
+\midrule
+21, 7 (real) & \textbf{34 $\mu$s} & 823 $\mu$s & 110 $\mu$s \\
+64, 5  & 381 $\mu$s & 2.96 ms & \textbf{214 $\mu$s} \\
+128, 5 & 6.51 ms & 13.4 ms & \textbf{1.30 ms} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Energy.} With the GPU busy, it draws 54--61~W against 6.5~W idle (\cref{tab:energy}). Dynamic energy per proposal tracks throughput: v2 needs 105, 458 and 1{,}360~nJ at $n=256$, 1024 and 2048, which is 5.6--7.2$\times$ less than v1. At $n=128$, v2 reaches the optimum with 99\% confidence using 0.070~J of GPU energy per call, against 0.57~J for v1; this per-call figure includes launch overhead. CPU energy could not be measured (RAPL needs root), so we make no CPU-versus-GPU energy claim.
+
+\begin{table}[t]
+\centering
+\small
+\caption{GPU energy per proposal ($R=4{,}096$), \texttt{nvidia-smi} \texttt{power.draw.instant} integrated over $\ge 2$~s. Dynamic = total minus idle (6.47~W).}
+\label{tab:energy}
+\begin{tabular}{rlrrr}
+\toprule
+$n$ & kernel & mean W & total nJ & dynamic nJ \\
+\midrule
+64   & v1 & 53.9 & 84.5  & 74.4 \\
+64   & v2 & 59.4 & 97.4  & 86.8 \\
+256  & v1 & 55.3 & 837   & 739 \\
+256  & v2 & 59.5 & 118   & 105 \\
+1024 & v1 & 59.1 & 3{,}690 & 3{,}290 \\
+1024 & v2 & 60.7 & 513   & 458 \\
+2048 & v1 & 58.7 & 8{,}510 & 7{,}570 \\
+2048 & v2 & 60.6 & 1{,}520 & 1{,}360 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Profiling.} \stub{Nsight Systems / Nsight Compute results (\texttt{scripts/profile\_nsight.sh}, summary in \texttt{docs/profiling/nsight\_summary.md}): achieved occupancy, L1/L2 hit rate, DRAM bandwidth and top warp-stall reasons for v1 and v2. Expected: v1 dominated by \texttt{long\_scoreboard} stalls on the scattered $\lambda P$ row reads; v2 by synchronization and redundant issue on rejected steps.}

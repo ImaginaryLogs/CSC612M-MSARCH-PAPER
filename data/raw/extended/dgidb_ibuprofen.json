@@ -1,0 +1,248 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "IBUPROFEN, SODIUM SALT",
+          "interactions": [
+            {
+              "gene": {
+                "name": "APC"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGS1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3CA"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGER1"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT2B4"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGER2"
+              }
+            },
+            {
+              "gene": {
+                "name": "IFNG"
+              }
+            },
+            {
+              "gene": {
+                "name": "COMT"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2A7P1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C19"
+              }
+            },
+            {
+              "gene": {
+                "name": "VHL"
+              }
+            },
+            {
+              "gene": {
+                "name": "AMACR"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP1A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "HPGD"
+              }
+            },
+            {
+              "gene": {
+                "name": "TNF"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC36A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "LTA"
+              }
+            },
+            {
+              "gene": {
+                "name": "CXCR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NOS3"
+              }
+            },
+            {
+              "gene": {
+                "name": "TARDBP"
+              }
+            },
+            {
+              "gene": {
+                "name": "ASIC1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NOS1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C9"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP19A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC5A8"
+              }
+            },
+            {
+              "gene": {
+                "name": "DDIT3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGS2"
+              }
+            },
+            {
+              "gene": {
+                "name": "NOS2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CXCR2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2D6"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT2B7"
+              }
+            },
+            {
+              "gene": {
+                "name": "LST1"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A9"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGER4"
+              }
+            },
+            {
+              "gene": {
+                "name": "CXCL8"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT2B17"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2B6"
+              }
+            },
+            {
+              "gene": {
+                "name": "FAAH"
+              }
+            }
+          ]
+        },
+        {
+          "name": "IBUPROFEN LYSINE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "PTGS2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGS1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "IBUPROFEN SODIUM",
+          "interactions": [
+            {
+              "gene": {
+                "name": "PTGS2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGS1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

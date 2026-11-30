@@ -47,6 +47,19 @@ class ModuleConfig:
     ## Ablation: "qaoa" (default) or "exact" -- solve every decomposition window by
     ## enumeration instead of a circuit, to separate the decomposition's effect from QAOA's.
     qaoa_inner: str | None = None
+    qaoa_patience: int | None = None
+    ## Circuit: "standard" (X mixer, penalty QUBO) or "xy" (Dicke-state start + ring XY mixer
+    ## on the unpenalized QUBO: every shot picks exactly k drugs).
+    qaoa_ansatz: str | None = None
+    ## Widest single circuit allowed (default 26: 2^26 fp32 amplitudes = 512 MiB). The state
+    ## needs 8 bytes x 2^n: 28 -> 2 GiB, 30 -> 8 GiB, 31 -> 16 GiB, 32 -> 32 GiB of GPU memory.
+    qaoa_max_qubits: int | None = None
+    ## Decomposition search (defaults reproduce the original loop):
+    qaoa_restarts: int | None = None  ##< independent runs, best kept (later ones from random teams); default 1
+    qaoa_kicks: int | None = None  ##< iterated local search: perturb the best team this many times when stuck; default 0
+    qaoa_kick_size: int | None = None  ##< team members swapped out per kick; default 2
+    qaoa_window_rule: str | None = None  ##< non-impact outsiders: "random" (default) or "rotate" through all
+    qaoa_impact: str | None = None  ##< impact ranking: "join" (default, g_j) or "swap" (best single swap)  ##< decomposition: stop after this many rounds without improvement, default 3
 
 
 @dataclass

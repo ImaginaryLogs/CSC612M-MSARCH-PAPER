@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from module_interface import RunResultsMessage
+from stats_util import wilson
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RUNS_PATH = REPO_ROOT / "data" / "runs.jsonl"
@@ -115,7 +116,7 @@ def speedup_table(df: pd.DataFrame, baseline: str = "scalar") -> pd.DataFrame:
 
 ## What time_to_answer() returns, in this order.
 TTA_COLUMNS = ["instance_id", "n", "k", "platform", "chains", "sweeps", "runs", "successes",
-               "p_succ", "t_run", "repeats", "t_answer"]
+               "p_succ", "p_lo", "p_hi", "t_run", "repeats", "t_answer", "t_answer_lo", "t_answer_hi"]
 
 
 def _optimum(runs: pd.DataFrame) -> pd.Series:
@@ -169,10 +170,21 @@ def time_to_answer(df: pd.DataFrame, target: float = 0.99, tol: float = 1e-6,
                                                    successes=("success", "sum"),
                                                    t_run=("t_kernel", "median"))
     table["p_succ"] = table["successes"] / table["runs"]
-    with np.errstate(divide="ignore"):
-        repeats = np.ceil(np.log1p(-target) / np.log1p(-table["p_succ"].clip(upper=1.0)))
-    table["repeats"] = np.where(table["p_succ"] >= 1, 1.0, np.where(table["p_succ"] <= 0, np.inf, repeats))
+    # 95% Wilson interval of p_succ, and the time-to-answer range it implies
+    # (t_answer_lo from p_hi, t_answer_hi from p_lo; inf when p_lo = 0).
+    bounds = [wilson(int(s), int(r)) for s, r in zip(table["successes"], table["runs"])]
+    table["p_lo"] = [b[0] for b in bounds]
+    table["p_hi"] = [b[1] for b in bounds]
+
+    def runs_needed(p: pd.Series) -> np.ndarray:
+        with np.errstate(divide="ignore"):
+            r = np.ceil(np.log1p(-target) / np.log1p(-p.clip(upper=1.0)))
+        return np.where(p >= 1, 1.0, np.where(p <= 0, np.inf, r))
+
+    table["repeats"] = runs_needed(table["p_succ"])
     table["t_answer"] = table["t_run"] * table["repeats"]
+    table["t_answer_lo"] = table["t_run"] * runs_needed(table["p_hi"])
+    table["t_answer_hi"] = table["t_run"] * runs_needed(table["p_lo"])
     if best_only:
         table = (table.sort_values(["t_answer", "chains", "sweeps"], kind="stable")
                       .drop_duplicates(["instance_id", "platform"]))

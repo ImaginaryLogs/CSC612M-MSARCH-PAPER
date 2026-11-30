@@ -369,6 +369,8 @@ def main() -> None:
     ap.add_argument("--report", action="store_true", help="only rebuild the report from saved runs")
     ap.add_argument("--fresh", action="store_true", help="delete earlier runs first")
     ap.add_argument("--allow-battery", action="store_true", help="run even on battery power")
+    ap.add_argument("--sizes", default=None, help="comma list of n for the throughput part, e.g. 64,256,1024,4096,8192")
+    ap.add_argument("--chains", default=None, help="comma list of chain counts R, e.g. 1,64,512,4096,16384,65536")
     args = ap.parse_args()
     if not args.report:
         if args.fresh:
@@ -388,6 +390,10 @@ def main() -> None:
         cpu = _cpu_platforms()
         sizes = (64, 1024) if args.quick else (64, 256, 1024, 2048)
         chains = (1, 64, 512, 4096) if args.quick else (1, 64, 512, 4096, 16384)
+        if args.sizes:
+            sizes = tuple(int(v) for v in args.sizes.split(","))
+        if args.chains:
+            chains = tuple(int(v) for v in args.chains.split(","))
         print("1. throughput")
         throughput(sizes, chains, sweeps=10, energy=energy, cpu_platforms=cpu)
         print("2. time to answer")

@@ -27,6 +27,7 @@ import pandas as pd
 import viz_data as vd
 from data_collectors import Instance, synthetic_instance
 from module_interface import ModuleConfig, recycle_isolated_workers, run_module
+from stats_util import fmt_rate, wilson  # noqa: E402
 
 RUNS_PATH = vd.REPO_ROOT / "data" / "qaoa_decomp_runs.jsonl"
 REPORT_PATH = vd.REPO_ROOT / "data" / "qaoa_decomposition_report.md"
@@ -172,6 +173,12 @@ def summary(df: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values(["group", "n", "k", "_o", "label"]).drop(columns="_o").reset_index(drop=True)
 
 
+def _ci(successes: int, runs: int) -> str:
+    """!@brief "[lo-hi]" 95% Wilson interval in percent."""
+    lo, hi = wilson(int(successes), int(runs))
+    return f"[{100 * lo:.0f}-{100 * hi:.0f}]"
+
+
 def _rel(path: Path) -> str:
     try:
         return str(path.resolve().relative_to(vd.REPO_ROOT))
@@ -210,12 +217,13 @@ def report(df: pd.DataFrame, path: Path = REPORT_PATH, runs_path: Path = RUNS_PA
                          t_median=("t_kernel", "median"), rounds=("rounds", "mean"),
                          closed=("closed", "mean")))
     by_window["window"] = by_window["window"].astype(int)
+    by_window.insert(5, "optimal_95ci", [_ci(round(o * r), r) for o, r in zip(by_window["optimal"], by_window["runs"])])
 
     real = s[s["group"] == "real"].drop(columns=["group"])
     scaling = s[s["group"] == "scaling"].drop(columns=["group", "dataset"])
 
     def rate(frame):
-        return f"{frame['optimal'].mean():.0%} of {len(frame)}" if len(frame) else "no runs"
+        return fmt_rate(int(frame["optimal"].sum()), len(frame)) if len(frame) else "no runs"
 
     rnd = dec[dec["start"] == "random"]
     grd = dec[dec["start"] == "greedy"]

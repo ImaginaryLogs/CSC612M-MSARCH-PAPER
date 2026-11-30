@@ -9,6 +9,8 @@
  *   5. INTERP angle stretching, and the decoder (validity, best, ties, var_map)
  *   6. Sub-QUBO decomposition: greedy_start, TeamWindowDecomposer windows and their
  *      sub-QUBOs (exhaustively against the parent), GreedyMerger never accepting worse
+ *   7. Decomposition search: "rotate" covers every drug, "swap" windows hold the team,
+ *      kick_state keeps the count, UnpenalizedEncoding == penalized QUBO on valid patterns
  * Exit code 0 = all passed; ctest runs it.
  */
 #include "qaoa/decoder.hpp"
@@ -184,6 +186,47 @@ static void check_decomposition(int n, int k, int m, uint64_t seed) {
     }
 }
 
+// Decomposition search options: rotate visits every outsider, swap-impact windows still hold
+// the team, kick_state keeps the count, and the unpenalized encoding equals f on valid patterns.
+static void check_search(int n, int k, int m, uint64_t seed) {
+    const CombinationProblem p = random_problem(n, k, 2.0, seed);
+    const Qubo q = PenaltyEncoding(1.1).encode(p);
+    const GlobalState team = random_start(q, seed);
+    TeamWindowSettings tw;
+    tw.window = m, tw.seed = seed, tw.rule = "rotate", tw.impact = "swap";
+    const TeamWindowDecomposer dec(tw);
+    std::vector<int> seen(n, 0);
+    // impact picks take round(slots * 0.5) places; rotate cycles the rest through the others
+    const int slots = m - k;
+    const int n_greedy = static_cast<int>(std::lround(slots * tw.greedy_share));
+    const int want = slots - n_greedy;
+    const int rounds = (n - k - n_greedy + want - 1) / want + 1;
+    for (int r = 0; r < rounds; ++r) {
+        const auto w = dec.window(q, team, r);
+        CHECK(static_cast<int>(w.size()) == m, "rotate window size %zu != %d", w.size(), m);
+        for (int i = 0; i < n; ++i)
+            if (team.x[i]) CHECK(std::count(w.begin(), w.end(), i) == 1, "team member %d missing from window", i);
+        for (int v : w) seen[v] = 1;
+    }
+    CHECK(std::count(seen.begin(), seen.end(), 1) == n, "rotate missed %d drugs in %d rounds",
+          n - static_cast<int>(std::count(seen.begin(), seen.end(), 1)), rounds);
+
+    std::mt19937_64 rng(seed);
+    for (int c : {1, 2, k, n}) {
+        const GlobalState kicked = kick_state(q, team, c, rng);
+        CHECK(q.satisfies_count(kicked.x), "kick of %d broke the count", c);
+        CHECK(close(kicked.energy, q.energy(kicked.x)), "kick energy stale");
+    }
+
+    const Qubo u = UnpenalizedEncoding().encode(p);
+    for (unsigned mask = 0; mask < (1u << std::min(n, 12)); ++mask) {
+        if (n > 12) break;
+        const auto x = bits_of(mask, n);
+        if (!u.satisfies_count(x)) continue;
+        CHECK(close(u.energy(x), q.energy(x)), "unpenalized != penalized on a valid pattern");
+    }
+}
+
 int main() {
     for (int n : {4, 6, 8, 10})
         for (int k : {1, 2, 3})
@@ -214,6 +257,9 @@ int main() {
     check_decomposition(16, 4, 10, 2);
     check_decomposition(12, 2, 5, 3);
     check_decomposition(7, 3, 9, 4);  // window >= n: the whole QUBO
+    check_search(30, 5, 10, 7);
+    check_search(12, 3, 6, 8);
+    check_search(64, 5, 12, 9);
     try {
         TeamWindowDecomposer({3, 0.5, 0}).window(PenaltyEncoding(1.1).encode(random_problem(10, 3, 1.0, 5)),
                                                  {}, 0);

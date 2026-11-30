@@ -1,0 +1,48 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "LEVETIRACETAM",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CACNA1B"
+              }
+            },
+            {
+              "gene": {
+                "name": "ALDH5A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "SV2A"
+              }
+            },
+            {
+              "gene": {
+                "name": "HTR3A"
+              }
+            },
+            {
+              "gene": {
+                "name": "SCN1A"
+              }
+            },
+            {
+              "gene": {
+                "name": "CA1"
+              }
+            },
+            {
+              "gene": {
+                "name": "HLA-A"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

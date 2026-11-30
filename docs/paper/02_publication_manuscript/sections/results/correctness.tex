@@ -1,0 +1,23 @@
+% Results: correctness -- \input by main.tex
+\subsection{Correctness across platforms}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Correctness checks. All passed.}
+\label{tab:correctness}
+\begin{tabularx}{\columnwidth}{>{\raggedright\arraybackslash}p{2.6cm}X}
+\toprule
+Check & Result \\
+\midrule
+exact\_cpu vs.\ Python oracle & same best team and tie count \\
+exact\_cuda vs.\ exact\_cpu & same team, energy (bit for bit) and tie count \\
+scalar vs.\ avx2 (T7) & identical decisions, best team, energy and accept count for a fixed seed \\
+scalar vs.\ cuda, cuda\_warp (T7) & identical decisions of every chain, best team, energy and counters, 10 configurations incl.\ $n=2{,}500$ and hot/cold runs \\
+QUBO, all $2^{16}$ patterns & minimizer valid and equal to exact search ($k\in\{3,5\}$, $\alpha\in\{1.1,2,4\}$) \\
+SA on real data & optimal for $k\in\{2,3,4,7\}$, $n=21$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\Cref{tab:correctness} summarizes the verification. Every heuristic result reported below was graded by the judge against the exact optimum.

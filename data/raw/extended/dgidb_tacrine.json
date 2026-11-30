@@ -1,0 +1,62 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "TACRINE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "BCHE"
+              }
+            },
+            {
+              "gene": {
+                "name": "ACHE"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2D6"
+              }
+            },
+            {
+              "gene": {
+                "name": "ALOX15"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP1A2"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TACRINE(8)-4-AMINOQUINOLINE",
+          "interactions": []
+        },
+        {
+          "name": "TACRINE HYDROCHLORIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "ACHE"
+              }
+            },
+            {
+              "gene": {
+                "name": "BCHE"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

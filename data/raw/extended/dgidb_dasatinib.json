@@ -1,0 +1,423 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "DASATINIB ANHYDROUS",
+          "interactions": [
+            {
+              "gene": {
+                "name": "HCK"
+              }
+            },
+            {
+              "gene": {
+                "name": "EGFR"
+              }
+            },
+            {
+              "gene": {
+                "name": "KIT"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABL1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTK6"
+              }
+            },
+            {
+              "gene": {
+                "name": "SIRPB2"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAP3K20"
+              }
+            },
+            {
+              "gene": {
+                "name": "YES1"
+              }
+            },
+            {
+              "gene": {
+                "name": "NF1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PDGFRB"
+              }
+            },
+            {
+              "gene": {
+                "name": "AURKB"
+              }
+            },
+            {
+              "gene": {
+                "name": "HRAS"
+              }
+            },
+            {
+              "gene": {
+                "name": "DDR2"
+              }
+            },
+            {
+              "gene": {
+                "name": "EPHA2"
+              }
+            },
+            {
+              "gene": {
+                "name": "TAOK1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ARID1A"
+              }
+            },
+            {
+              "gene": {
+                "name": "CDC42BPA"
+              }
+            },
+            {
+              "gene": {
+                "name": "LIMK1"
+              }
+            },
+            {
+              "gene": {
+                "name": "TM4SF1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CSF1R"
+              }
+            },
+            {
+              "gene": {
+                "name": "CBL"
+              }
+            },
+            {
+              "gene": {
+                "name": "AXL"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABL2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PDGFRA"
+              }
+            },
+            {
+              "gene": {
+                "name": "TET2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PLAU"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAP2K2"
+              }
+            },
+            {
+              "gene": {
+                "name": "IDH2"
+              }
+            },
+            {
+              "gene": {
+                "name": "BTK"
+              }
+            },
+            {
+              "gene": {
+                "name": "BRCA2"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCG2"
+              }
+            },
+            {
+              "gene": {
+                "name": "MINK1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PLK4"
+              }
+            },
+            {
+              "gene": {
+                "name": "GMNN"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ACVR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MIR4427"
+              }
+            },
+            {
+              "gene": {
+                "name": "LCK"
+              }
+            },
+            {
+              "gene": {
+                "name": "BLK"
+              }
+            },
+            {
+              "gene": {
+                "name": "KDR"
+              }
+            },
+            {
+              "gene": {
+                "name": "ERBB2"
+              }
+            },
+            {
+              "gene": {
+                "name": "DDR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "TEC"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAPK14"
+              }
+            },
+            {
+              "gene": {
+                "name": "IDH1"
+              }
+            },
+            {
+              "gene": {
+                "name": "FGFR3"
+              }
+            },
+            {
+              "gene": {
+                "name": "DYRK3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PAX8"
+              }
+            },
+            {
+              "gene": {
+                "name": "FGR"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAP2K1"
+              }
+            },
+            {
+              "gene": {
+                "name": "AR"
+              }
+            },
+            {
+              "gene": {
+                "name": "JAK2"
+              }
+            },
+            {
+              "gene": {
+                "name": "DSE"
+              }
+            },
+            {
+              "gene": {
+                "name": "FES"
+              }
+            },
+            {
+              "gene": {
+                "name": "APC"
+              }
+            },
+            {
+              "gene": {
+                "name": "SMAD3"
+              }
+            },
+            {
+              "gene": {
+                "name": "LYN"
+              }
+            },
+            {
+              "gene": {
+                "name": "SIK1"
+              }
+            },
+            {
+              "gene": {
+                "name": "FRK"
+              }
+            },
+            {
+              "gene": {
+                "name": "PKN2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SIK3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPARD"
+              }
+            },
+            {
+              "gene": {
+                "name": "SRC"
+              }
+            },
+            {
+              "gene": {
+                "name": "TNK2"
+              }
+            },
+            {
+              "gene": {
+                "name": "KRAS"
+              }
+            },
+            {
+              "gene": {
+                "name": "ERBB4"
+              }
+            },
+            {
+              "gene": {
+                "name": "CRKL"
+              }
+            },
+            {
+              "gene": {
+                "name": "BRAF"
+              }
+            },
+            {
+              "gene": {
+                "name": "IRAK4"
+              }
+            },
+            {
+              "gene": {
+                "name": "FAM222A"
+              }
+            },
+            {
+              "gene": {
+                "name": "CSF3R"
+              }
+            },
+            {
+              "gene": {
+                "name": "STAT5B"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAP3K10"
+              }
+            },
+            {
+              "gene": {
+                "name": "SYK"
+              }
+            },
+            {
+              "gene": {
+                "name": "SRMS"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLK"
+              }
+            },
+            {
+              "gene": {
+                "name": "SIK2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3CA"
+              }
+            },
+            {
+              "gene": {
+                "name": "FYN"
+              }
+            },
+            {
+              "gene": {
+                "name": "FGFR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "BCR"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAP4K5"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

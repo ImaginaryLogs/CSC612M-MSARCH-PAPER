@@ -1,0 +1,30 @@
+% Results: lambda_combinations -- \input by main.tex
+\subsection{Effect of $\lambda$ and the AD combinations}
+
+On the main dataset ($n=21$), the best pair is rivastigmine + simvastatin ($E=-1.732$), the best triple adds levetiracetam ($E=-2.336$), and the best 4- and 7-drug teams add bupropion, then metformin, liraglutide and baricitinib (\cref{tab:teams}). On both datasets the exact team does not change over $\lambda\in\{0.5,1,2,3,5\}$, because the top-ranked teams have zero overlap penalty. Increasing $\lambda$ does act on redundant pairs: the median percentile of same-mechanism pairs (two cholinesterase inhibitors, two statins) moves from 18.6 at $\lambda=0.5$ to 98.6 at $\lambda=2$. Decomposed QAOA found the exact team in all 60 runs of the $\lambda$ study (100\% [94--100]), and the full circuit in 33--42\% of runs at each $\lambda$, with intervals of about $\pm 25$ points that all overlap, so $\lambda$ has no detectable effect on QAOA's success (\cref{fig:lambda}).
+
+\begin{table}[t]
+\centering
+\small
+\caption{Best combinations, $n=21$, $\lambda=1$.}
+\label{tab:teams}
+\begin{tabularx}{\columnwidth}{rX r}
+\toprule
+$k$ & team & $E$ \\
+\midrule
+2 & rivastigmine, simvastatin & $-1.732$ \\
+3 & + levetiracetam & $-2.336$ \\
+4 & + bupropion & $-2.852$ \\
+7 & + metformin, liraglutide, baricitinib & $-3.907$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{53_qaoa_lambda.pdf}
+\caption{QAOA optimal rate versus $\lambda$, full circuit and decomposed.}
+\label{fig:lambda}
+\end{figure}
+
+As a weak external check, known combinations were ranked among all 210 pairs. Pairs judged plausible from the literature (e.g., donepezil + memantine, the approved fixed-dose combination) had a median percentile of 42.4 and same-mechanism pairs 45.7 at $\lambda=1$. Of 4{,}339 AD studies on ClinicalTrials.gov \cite{clinicaltrials_gov}, 7 of the 210 eligible pairs were co-tested, and the probability that a co-tested pair ranks above an untested one is 0.47. The objective therefore separates redundant pairs once $\lambda\ge2$, but shows no association with clinical co-testing.

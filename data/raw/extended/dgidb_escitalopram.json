@@ -1,0 +1,23 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "ESCITALOPRAM OXALATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "SLC6A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "KDM4A"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

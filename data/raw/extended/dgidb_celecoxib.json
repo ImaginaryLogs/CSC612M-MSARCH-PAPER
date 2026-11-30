@@ -1,0 +1,343 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "CELECOXIB",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CACNA2D3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGS2"
+              }
+            },
+            {
+              "gene": {
+                "name": "KCNQ5"
+              }
+            },
+            {
+              "gene": {
+                "name": "STAT3"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1G"
+              }
+            },
+            {
+              "gene": {
+                "name": "CASP3"
+              }
+            },
+            {
+              "gene": {
+                "name": "KCNQ1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1H"
+              }
+            },
+            {
+              "gene": {
+                "name": "DDIT3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGS1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MT-CO2"
+              }
+            },
+            {
+              "gene": {
+                "name": "BGLAP"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C9"
+              }
+            },
+            {
+              "gene": {
+                "name": "HSPA4"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGER2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CDKN1B"
+              }
+            },
+            {
+              "gene": {
+                "name": "EDN1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CTNNB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CA12"
+              }
+            },
+            {
+              "gene": {
+                "name": "IGFBP3"
+              }
+            },
+            {
+              "gene": {
+                "name": "GHRL"
+              }
+            },
+            {
+              "gene": {
+                "name": "KCNQ2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CA9"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP9"
+              }
+            },
+            {
+              "gene": {
+                "name": "RORC"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABL1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA2D2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CASP9"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1I"
+              }
+            },
+            {
+              "gene": {
+                "name": "KCNQ3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGER4"
+              }
+            },
+            {
+              "gene": {
+                "name": "BRAF"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PLAU"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPARG"
+              }
+            },
+            {
+              "gene": {
+                "name": "APC"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C19"
+              }
+            },
+            {
+              "gene": {
+                "name": "KCNQ4"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1A"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNB2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1F"
+              }
+            },
+            {
+              "gene": {
+                "name": "ATP2A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "VEGFA"
+              }
+            },
+            {
+              "gene": {
+                "name": "CDKN1A"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3CA"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNB4"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNB3"
+              }
+            },
+            {
+              "gene": {
+                "name": "ATP2A3"
+              }
+            },
+            {
+              "gene": {
+                "name": "IL23R"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1S"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1C"
+              }
+            },
+            {
+              "gene": {
+                "name": "NFE2L2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1B"
+              }
+            },
+            {
+              "gene": {
+                "name": "BCAR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGES"
+              }
+            },
+            {
+              "gene": {
+                "name": "COL18A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ALOX12"
+              }
+            },
+            {
+              "gene": {
+                "name": "PDK1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1E"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA2D1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ATP2A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA2D4"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1D"
+              }
+            },
+            {
+              "gene": {
+                "name": "PDPK1"
+              }
+            },
+            {
+              "gene": {
+                "name": "AR"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

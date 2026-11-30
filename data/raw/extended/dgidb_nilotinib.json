@@ -1,0 +1,113 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "NILOTINIB HYDROCHLORIDE MONOHYDRATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "ABL1"
+              }
+            },
+            {
+              "gene": {
+                "name": "BCR"
+              }
+            }
+          ]
+        },
+        {
+          "name": "NILOTINIB",
+          "interactions": [
+            {
+              "gene": {
+                "name": "ABL1"
+              }
+            },
+            {
+              "gene": {
+                "name": "DDR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "FLT3"
+              }
+            },
+            {
+              "gene": {
+                "name": "NF1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCG2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PDGFRA"
+              }
+            },
+            {
+              "gene": {
+                "name": "DDR2"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2B6"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP1A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C8"
+              }
+            },
+            {
+              "gene": {
+                "name": "PDGFRB"
+              }
+            },
+            {
+              "gene": {
+                "name": "KIT"
+              }
+            },
+            {
+              "gene": {
+                "name": "BCR"
+              }
+            },
+            {
+              "gene": {
+                "name": "ARHGAP26"
+              }
+            },
+            {
+              "gene": {
+                "name": "GSTP1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

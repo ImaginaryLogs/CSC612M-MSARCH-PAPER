@@ -1,0 +1,73 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "DONEPEZIL HYDROCHLORIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "BCHE"
+              }
+            },
+            {
+              "gene": {
+                "name": "BDNF"
+              }
+            }
+          ]
+        },
+        {
+          "name": "DONEPEZIL",
+          "interactions": [
+            {
+              "gene": {
+                "name": "ACHE"
+              }
+            },
+            {
+              "gene": {
+                "name": "KCNE2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA7"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2D6"
+              }
+            },
+            {
+              "gene": {
+                "name": "KCNE1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKCE"
+              }
+            },
+            {
+              "gene": {
+                "name": "APOE"
+              }
+            }
+          ]
+        },
+        {
+          "name": "DONEPEZIL HYDROCHLORIDE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "ACHE"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

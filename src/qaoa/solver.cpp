@@ -84,6 +84,7 @@ SolveReport QaoaSolver::solve(const Qubo& qubo) const {
 
     // 1. encode the circuit's problem
     const IsingModel model = IsingModel::from_qubo(qubo);
+    ansatz_->set_weight(qubo.target_ones);  // used by constraint-preserving circuits (XY mixer)
     ansatz_->bind(model);
     r.two_qubit_gates_per_layer = ansatz_->two_qubit_gates_per_layer();
 
@@ -133,10 +134,12 @@ SolveReport QaoaSolver::solve(const Qubo& qubo) const {
 std::unique_ptr<QaoaSolver> make_solver(const QaoaConfig& config) {
     std::unique_ptr<Ansatz> ansatz;
     if (config.ansatz == "standard") ansatz = std::make_unique<StandardQaoa>();
-    else throw std::invalid_argument("unknown ansatz '" + config.ansatz + "' (have: standard)");
-    return std::make_unique<QaoaSolver>(std::move(ansatz),
-                                        std::make_unique<InterpCobyla>(config.optimizer),
-                                        Decoder{}, config);
+    else if (config.ansatz == "xy") ansatz = std::make_unique<XYMixerQaoa>();
+    else throw std::invalid_argument("unknown ansatz '" + config.ansatz + "' (have: standard, xy)");
+    InterpCobylaSettings opt = config.optimizer;
+    opt.beta_max = ansatz->beta_max();
+    return std::make_unique<QaoaSolver>(std::move(ansatz), std::make_unique<InterpCobyla>(opt), Decoder{},
+                                        config);
 }
 
 }  // namespace qaoa

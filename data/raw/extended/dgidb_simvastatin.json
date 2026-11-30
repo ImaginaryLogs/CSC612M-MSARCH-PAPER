@@ -1,0 +1,308 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "SIMVASTATIN",
+          "interactions": [
+            {
+              "gene": {
+                "name": "CEL"
+              }
+            },
+            {
+              "gene": {
+                "name": "IL17A"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2D6"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCA1"
+              }
+            },
+            {
+              "gene": {
+                "name": "HLA-DRB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "DEFB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C19"
+              }
+            },
+            {
+              "gene": {
+                "name": "MMP2"
+              }
+            },
+            {
+              "gene": {
+                "name": "APOA5"
+              }
+            },
+            {
+              "gene": {
+                "name": "CCR2"
+              }
+            },
+            {
+              "gene": {
+                "name": "ICMT"
+              }
+            },
+            {
+              "gene": {
+                "name": "IDH1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ZNF542P"
+              }
+            },
+            {
+              "gene": {
+                "name": "KIR2DL3"
+              }
+            },
+            {
+              "gene": {
+                "name": "THBS1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ADAMTSL1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRDM16"
+              }
+            },
+            {
+              "gene": {
+                "name": "PLK1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCC2"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCG8"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A9"
+              }
+            },
+            {
+              "gene": {
+                "name": "TARDBP"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A5"
+              }
+            },
+            {
+              "gene": {
+                "name": "KRAS"
+              }
+            },
+            {
+              "gene": {
+                "name": "EPN2-IT1"
+              }
+            },
+            {
+              "gene": {
+                "name": "HLA-G"
+              }
+            },
+            {
+              "gene": {
+                "name": "PON1"
+              }
+            },
+            {
+              "gene": {
+                "name": "LIF"
+              }
+            },
+            {
+              "gene": {
+                "name": "NR2E3"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYBA"
+              }
+            },
+            {
+              "gene": {
+                "name": "LEPR"
+              }
+            },
+            {
+              "gene": {
+                "name": "AR"
+              }
+            },
+            {
+              "gene": {
+                "name": "MYBL2"
+              }
+            },
+            {
+              "gene": {
+                "name": "LPL"
+              }
+            },
+            {
+              "gene": {
+                "name": "CLMN"
+              }
+            },
+            {
+              "gene": {
+                "name": "RYR1"
+              }
+            },
+            {
+              "gene": {
+                "name": "TPM3"
+              }
+            },
+            {
+              "gene": {
+                "name": "THBD"
+              }
+            },
+            {
+              "gene": {
+                "name": "RHOA"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLCO2B1"
+              }
+            },
+            {
+              "gene": {
+                "name": "TMEM45B"
+              }
+            },
+            {
+              "gene": {
+                "name": "BDNF"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "F3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PLTP"
+              }
+            },
+            {
+              "gene": {
+                "name": "LIPC"
+              }
+            },
+            {
+              "gene": {
+                "name": "NFE2L2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C8"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3CG"
+              }
+            },
+            {
+              "gene": {
+                "name": "SCAP"
+              }
+            },
+            {
+              "gene": {
+                "name": "ITGB2"
+              }
+            },
+            {
+              "gene": {
+                "name": "LPA"
+              }
+            },
+            {
+              "gene": {
+                "name": "UBIAD1"
+              }
+            },
+            {
+              "gene": {
+                "name": "HMGCR"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C9"
+              }
+            },
+            {
+              "gene": {
+                "name": "DGKD"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP1A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1S"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -7,3 +7,4 @@ out/
 __pycache__/
 python/*.preload
 /docs/doxygen/
+/docs/refs/*

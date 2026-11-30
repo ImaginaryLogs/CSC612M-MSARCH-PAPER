@@ -1,0 +1,83 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "MASITINIB",
+          "interactions": [
+            {
+              "gene": {
+                "name": "SRC"
+              }
+            },
+            {
+              "gene": {
+                "name": "KIT"
+              }
+            },
+            {
+              "gene": {
+                "name": "CSF1R"
+              }
+            },
+            {
+              "gene": {
+                "name": "PDGFRB"
+              }
+            },
+            {
+              "gene": {
+                "name": "LYN"
+              }
+            },
+            {
+              "gene": {
+                "name": "YES1"
+              }
+            },
+            {
+              "gene": {
+                "name": "FGFR2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PDGFRA"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABL1"
+              }
+            },
+            {
+              "gene": {
+                "name": "HCK"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTK2"
+              }
+            },
+            {
+              "gene": {
+                "name": "FGFR3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTK2B"
+              }
+            },
+            {
+              "gene": {
+                "name": "FGFR1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

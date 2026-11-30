@@ -4,9 +4,10 @@
  * @brief Constraint encoding (Strategy): how "choose exactly k" becomes part of the QUBO.
  *
  * - PenaltyEncoding adds A * (sum x - k)^2, with A above the proven bound. Used now.
- * - An XY-mixer encoding (stretch goal) would leave the QUBO unpenalized and enforce the
- *   constraint in the circuit instead. It would implement this interface plus its own
- *   Ansatz, and nothing else in the pipeline would change.
+ * - UnpenalizedEncoding leaves the QUBO equal to f and lets the circuit enforce the
+ *   constraint: XYMixerQaoa starts in the Dicke state (every k-drug team, equal weight)
+ *   and its XY mixer never changes the number of chosen drugs. Its couplings are only the
+ *   nonzero lambda * P_ij, so the cost layer is sparse instead of all-pairs.
  *
  * @see docs/modules/qaoa-cudaq.md
  */
@@ -65,6 +66,17 @@ public:
 
 private:
     double multiplier_;
+};
+
+/**
+ * @brief No penalty: the QUBO is f itself (a_i = -w_i, b_ij = lambda P_ij), with
+ *        target_ones = k. Only correct with a circuit that stays on weight-k patterns
+ *        (XYMixerQaoa) or a classical solver that only proposes valid teams.
+ */
+class UnpenalizedEncoding final : public ConstraintEncoding {
+public:
+    Qubo encode(const CombinationProblem& problem) const override;
+    std::string name() const override { return "none"; }
 };
 
 }  // namespace qaoa

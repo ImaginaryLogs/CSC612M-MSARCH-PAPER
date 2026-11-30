@@ -1,0 +1,158 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "NAPROXEN SODIUM",
+          "interactions": [
+            {
+              "gene": {
+                "name": "PTGS1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CBX1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PLAT"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGS2"
+              }
+            },
+            {
+              "gene": {
+                "name": "TNF"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C19"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTEN"
+              }
+            },
+            {
+              "gene": {
+                "name": "HTR1A"
+              }
+            },
+            {
+              "gene": {
+                "name": "ALB"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP1A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "LST1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGER2"
+              }
+            },
+            {
+              "gene": {
+                "name": "LTA"
+              }
+            },
+            {
+              "gene": {
+                "name": "SAA1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CXCL8"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2D6"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C9"
+              }
+            }
+          ]
+        },
+        {
+          "name": "NAPROXEN ETEMESIL",
+          "interactions": [
+            {
+              "gene": {
+                "name": "PTGS2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGS1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "NAPROXEN SODIUM",
+          "interactions": [
+            {
+              "gene": {
+                "name": "PTGS2"
+              }
+            },
+            {
+              "gene": {
+                "name": "TARDBP"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGS1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "NAPROXEN ETEMESIL",
+          "interactions": [
+            {
+              "gene": {
+                "name": "PTGS1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTGS2"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

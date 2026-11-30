@@ -1,0 +1,53 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "RIVASTIGMINE TARTRATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "ACHE"
+              }
+            },
+            {
+              "gene": {
+                "name": "BCHE"
+              }
+            }
+          ]
+        },
+        {
+          "name": "RIVASTIGMINE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "ACHE"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKCE"
+              }
+            },
+            {
+              "gene": {
+                "name": "APOE"
+              }
+            },
+            {
+              "gene": {
+                "name": "CHRNA7"
+              }
+            },
+            {
+              "gene": {
+                "name": "BCHE"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

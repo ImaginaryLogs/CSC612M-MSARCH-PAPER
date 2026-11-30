@@ -20,6 +20,7 @@ Built for the CSC612M Computer Architecture integrating project (1st Term, SY 20
 - [`docs/architecture.md`](docs/architecture.md) — file layout and where each piece of logic lives
 - [`docs/modules/`](docs/modules) — one doc per `python/` module, plus [`sa-avx2.md`](docs/modules/sa-avx2.md) for the AVX2 assembly backend and its speedups
 - [`docs/setup/cuda-q.md`](docs/setup/cuda-q.md) — installing CUDA-Q / `nvq++` (Arch Linux, Windows via WSL 2) for the `qaoa` platform
+- [`docs/setup/run-on-another-machine.md`](docs/setup/run-on-another-machine.md) — exact commands to build, test and run every study on another (bigger-GPU) machine and send the results back
 - API reference: run `doxygen` in the repository root (config in [`Doxyfile`](Doxyfile)) and open `docs/doxygen/html/index.html`. It covers the C/C++ headers and sources and the Python modules
 - [`docs/TODO.md`](docs/TODO.md) — the build-out plan and schedule (C++ + AVX2 first, CUDA + CUDA-Q after Milestone 2)
 

@@ -1,0 +1,308 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "VALPROIC ACID",
+          "interactions": [
+            {
+              "gene": {
+                "name": "ALDH5A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A5"
+              }
+            },
+            {
+              "gene": {
+                "name": "LEP"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C19"
+              }
+            },
+            {
+              "gene": {
+                "name": "POLG"
+              }
+            },
+            {
+              "gene": {
+                "name": "HDAC6"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABAT"
+              }
+            },
+            {
+              "gene": {
+                "name": "HDAC8"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKAA2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "GGT1"
+              }
+            },
+            {
+              "gene": {
+                "name": "HDAC9"
+              }
+            },
+            {
+              "gene": {
+                "name": "GRIN2B"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP1A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ACOT1"
+              }
+            },
+            {
+              "gene": {
+                "name": "HDAC4"
+              }
+            },
+            {
+              "gene": {
+                "name": "APEH"
+              }
+            },
+            {
+              "gene": {
+                "name": "BRAF"
+              }
+            },
+            {
+              "gene": {
+                "name": "HLA-C"
+              }
+            },
+            {
+              "gene": {
+                "name": "OGDH"
+              }
+            },
+            {
+              "gene": {
+                "name": "BAP1"
+              }
+            },
+            {
+              "gene": {
+                "name": "COL1A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "HDAC3"
+              }
+            },
+            {
+              "gene": {
+                "name": "FAS"
+              }
+            },
+            {
+              "gene": {
+                "name": "MC2R"
+              }
+            },
+            {
+              "gene": {
+                "name": "SOD2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PPARA"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1D"
+              }
+            },
+            {
+              "gene": {
+                "name": "RABEP1"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT1A3"
+              }
+            },
+            {
+              "gene": {
+                "name": "HDAC7"
+              }
+            },
+            {
+              "gene": {
+                "name": "HDAC10"
+              }
+            },
+            {
+              "gene": {
+                "name": "BCL2"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1F"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2D6"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2A6"
+              }
+            },
+            {
+              "gene": {
+                "name": "OTC"
+              }
+            },
+            {
+              "gene": {
+                "name": "TSHB"
+              }
+            },
+            {
+              "gene": {
+                "name": "CPS1"
+              }
+            },
+            {
+              "gene": {
+                "name": "HDAC11"
+              }
+            },
+            {
+              "gene": {
+                "name": "SMN1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1H"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C9"
+              }
+            },
+            {
+              "gene": {
+                "name": "SLC16A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "SST"
+              }
+            },
+            {
+              "gene": {
+                "name": "CACNA1C"
+              }
+            },
+            {
+              "gene": {
+                "name": "LEPR"
+              }
+            },
+            {
+              "gene": {
+                "name": "HDAC1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GABPA"
+              }
+            },
+            {
+              "gene": {
+                "name": "HDAC2"
+              }
+            },
+            {
+              "gene": {
+                "name": "ANKK1"
+              }
+            },
+            {
+              "gene": {
+                "name": "IDH1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP1A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "ACADSB"
+              }
+            },
+            {
+              "gene": {
+                "name": "HDAC5"
+              }
+            },
+            {
+              "gene": {
+                "name": "NQO1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ATM"
+              }
+            },
+            {
+              "gene": {
+                "name": "SH2B1"
+              }
+            },
+            {
+              "gene": {
+                "name": "XBP1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

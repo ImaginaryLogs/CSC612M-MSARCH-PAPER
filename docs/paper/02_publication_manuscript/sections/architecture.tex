@@ -1,0 +1,27 @@
+% System Architecture -- \input by main.tex
+\section{System Architecture}
+\label{sec:arch}
+% Source: docs/overview.md, docs/architecture.md.
+
+The pipeline has five stages (\cref{fig:pipeline}): \emph{collect} (live, cited public APIs with every raw response cached under a SHA-256 manifest), \emph{consolidate} (one solver-ready instance: $n$, $w$, $P$, $k$, $\lambda$), \emph{solve} (dispatch to the requested backends), \emph{grade}, and \emph{compare}. Python orchestrates; each solver is a native extension (pybind11, or a separate worker process for CUDA-Q) behind one typed boundary: a \texttt{ModuleConfig} goes in and a \texttt{RunResultsMessage} comes out. Downstream code never needs to know which backend produced a result.
+
+The key design rule is that \textbf{no solver grades its own answer}. A shared judge recomputes $f(\Sel)$ in double precision for every result, rejects any result whose size is not $k$ or whose reported and recomputed energies disagree, and, when requested, compares it with the exact optimum and tie count.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=3mm and 2.5mm,
+    box/.style={draw, rounded corners=2pt, align=center, inner sep=2.5pt, minimum height=6mm},
+    arr/.style={-{Stealth[length=1.6mm]}, thick}]
+  \node[box] (col) {collect\\DGIdb, NCBI,\\STRING, SHA-256};
+  \node[box, right=of col] (con) {consolidate\\$w$, $P$, $k$, $\lambda$};
+  \node[box, right=of con, minimum width=2.3cm] (sol) {solve (one interface)\\exact\_cpu \textbar{} exact\_cuda\\scalar \textbar{} avx2 \textbar{} cuda(\_warp)\\qaoa (+ decomposition)};
+  \node[box, below=4mm of sol] (gra) {grade: judge $f(\mathcal{S})$\\in FP64, oracle};
+  \node[box, left=of gra] (cmp) {compare: time,\\TTS99, energy};
+  \draw[arr] (col) -- (con);
+  \draw[arr] (con) -- (sol);
+  \draw[arr] (sol) -- node[right, font=\tiny]{RunResultsMessage} (gra);
+  \draw[arr] (gra) -- (cmp);
+\end{tikzpicture}
+\caption{Pipeline. Every backend receives the same Instance through \texttt{ModuleConfig} and returns a \texttt{RunResultsMessage}; no solver grades its own answer.}
+\label{fig:pipeline}
+\end{figure}

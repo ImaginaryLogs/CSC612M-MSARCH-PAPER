@@ -1,0 +1,41 @@
+% Experimental Setup -- \input by main.tex
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Data}
+
+Drug--target interactions come from DGIdb \cite{freshour2021dgidb}, gene identifiers and the curated AD module (16 genes, e.g.\ \textit{APP}, \textit{PSEN1}, \textit{PSEN2}, \textit{APOE}, \textit{MAPT}) from NCBI Gene, and the interactome from STRING \cite{szklarczyk2023string} at confidence $\ge 400$, restricted to its largest connected component: 625 genes and 14{,}738 interactions, with all 16 AD genes present. Raw responses are frozen with a SHA-256 manifest. Of 38 candidate drugs (approved AD drugs and repurposed agents from the pipeline reviews \cite{cummings2025pipeline,cummings2026pipeline}), 21 are eligible ($z<0$) in the main dataset and 16 in the all-targets variant. $z$-scores use 200 degree-matched random target sets in 5 degree bins, seed 1234. The two real datasets differ only in which drug targets are kept. \emph{All targets} uses every DGIdb target in the network (16 eligible drugs). \emph{No PK genes}, the main dataset, removes 65 pharmacokinetic genes before scoring: the CYP450 and UGT drug-metabolizing enzymes, ABC efflux and SLC uptake transporters, albumin and FMO5. These genes are targets of many drugs because they metabolize or move the drug, not because the drug acts through them, and they pull unrelated drugs together in the network. Removing them raises the eligible drugs to 21. The removed SLC set includes the monoamine transporters SLC6A2/3/4, which are genuine pharmacological targets of bupropion and the SSRIs, so this filter is conservative for those drugs. The interactome is a 625-gene STRING subnetwork seeded by the targets and AD genes, not the genome-wide interactome of Cheng et al.\ \cite{cheng2019combinations} named in our proposal. Distances in a seeded subnetwork are shorter, and $z$-scores are relative to degree-matched nodes \emph{within} it, so absolute $z$ values are not comparable with genome-wide studies, though the ranking procedure is the same.
+
+Synthetic instances draw $w\in(0.1,1]$ and $P\in[0,1]$ uniformly, for $n$ from 16 to 64 (QAOA), up to 200 (exact search), and up to 16{,}384 (SA kernels).
+
+\subsection{Hardware and software}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Hardware and software.}
+\label{tab:hw}
+\begin{tabularx}{\columnwidth}{>{\raggedright\arraybackslash}p{1.8cm}X}
+\toprule
+Backend & Platform \\
+\midrule
+scalar, avx2 & Intel Core Ultra 7 265KF (Arrow Lake), pinned to one P-core; Windows 11; MinGW-w64 GCC 16.1; NASM 3.02 \\
+exact\_cuda, cuda, cuda\_warp & NVIDIA GeForce RTX 3050 Ti Laptop GPU (Ampere GA107, 20 SMs, 4 GB, max SM clock 2.1 GHz); CUDA 13.4, driver 620.70; host AMD Ryzen 5 5600H; Arch Linux \\
+scalar (GPU comparisons), exact\_cpu & AMD Ryzen 5 5600H, one core, same laptop; GCC, \texttt{-O2 -fno-tree-vectorize} \\
+qaoa & RTX 3050 Ti Laptop; CUDA-Q 0.17.0; Arch Linux \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Every speedup in this paper compares two backends on the \emph{same} machine: AVX2 against scalar on the Core Ultra desktop, and every GPU backend against scalar or \texttt{exact\_cpu} on the Ryzen laptop. The AVX2 backend is Windows-only (NASM \texttt{win64}), so AVX2 and CUDA are not compared directly.
+
+\subsection{Metrics}
+
+\begin{itemize}
+\item \textbf{Correctness}: the judge's verdict, optimality against the exact oracle, and tie count.
+\item \textbf{Time}: $t_{\text{kernel}}$, the native solve only, excluding Python and process overhead.
+\item \textbf{Speedup}: same-machine ratio of times. \emph{Kernel} speedups compare native solve times only; \emph{annealing-rate} speedups compare proposals per second measured as the difference between an 11-sweep and a 1-sweep run, which removes fixed set-up costs on every platform; \emph{end-to-end} times include set-up and transfers and are labeled as such.
+\item \textbf{Energy}: GPU power sampled with \texttt{nvidia-smi} (\texttt{power.draw.instant}, every 20~ms) while a configuration runs back to back for $\ge 2$~s, integrated with the trapezoid rule and divided by the number of runs. We report \emph{total} energy and \emph{dynamic} energy, which subtracts the idle power measured once after a cool-down. CPU energy would come from RAPL, which was not readable without root on our system.
+\item \textbf{Time to solution} (TTS99): $t_{\text{run}}\cdot\lceil \ln 0.01/\ln(1-p_{\text{succ}})\rceil$, with $p_{\text{succ}}$ the share of seeds reaching the optimum.
+\item \textbf{QAOA}: optimal rate, mean energy gap $E-E_{\text{opt}}$, valid-shot share, and, for decomposition, the share of the starting team's gap that the rounds close.
+\end{itemize}

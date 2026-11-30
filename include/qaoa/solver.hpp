@@ -36,6 +36,11 @@ struct DecompositionConfig {
     int patience = 3;              ///< stop after this many rounds without an improvement
     double greedy_share = 0.5;     ///< share of each window's outsiders picked by impact
     std::string start = "greedy";  ///< first team: "greedy" (greedy_start) or "random" (random_start)
+    int restarts = 1;              ///< independent runs (the first from `start`, the rest random); best kept
+    int kicks = 0;                 ///< iterated local search: perturb the best team this many times when stuck
+    int kick_size = 2;             ///< team members swapped out at random per kick
+    std::string rule = "random";   ///< non-impact outsiders: "random" each round or "rotate" through all
+    std::string impact = "join";   ///< impact ranking: "join" (g_j) or "swap" (best single swap with the team)
 };
 
 /**
@@ -48,8 +53,10 @@ struct QaoaConfig {
     std::size_t shots = 8192;          ///< final samples
     uint64_t seed = 0;                 ///< seed of the sampler and of any random starts
     InterpCobylaSettings optimizer{};  ///< angle-tuning settings
-    int max_qubits = 26;               ///< 2^26 fp32 amplitudes = 512 MiB, fits the 4 GB RTX 3050 Ti
-    std::string ansatz = "standard";   ///< circuit family; only "standard" exists
+    int max_qubits = 26;               ///< 2^26 fp32 amplitudes = 512 MiB, fits the 4 GB RTX 3050 Ti;
+                                       ///< raise with ModuleConfig.qaoa_max_qubits on a bigger GPU (8 B x 2^n)
+    std::string ansatz = "standard";   ///< circuit family: "standard" (X mixer, penalty QUBO) or
+                                       ///< "xy" (Dicke start + XY mixer, unpenalized QUBO)
     /// Ablation: "qaoa" (default) runs the circuit; "exact" solves every QUBO handed to
     /// solve() by enumerating its valid patterns, with no circuit. Used inside the
     /// decomposition to separate what the windows contribute from what QAOA contributes.

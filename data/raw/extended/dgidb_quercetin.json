@@ -1,0 +1,568 @@
+{
+  "data": {
+    "drugs": {
+      "nodes": [
+        {
+          "name": "QUERCETIN",
+          "interactions": [
+            {
+              "gene": {
+                "name": "PIK3R5"
+              }
+            },
+            {
+              "gene": {
+                "name": "XDH"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3CA"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKCD"
+              }
+            },
+            {
+              "gene": {
+                "name": "HPGD"
+              }
+            },
+            {
+              "gene": {
+                "name": "HSD17B10"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3CB"
+              }
+            },
+            {
+              "gene": {
+                "name": "FEN1"
+              }
+            },
+            {
+              "gene": {
+                "name": "MPHOSPH8"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKCG"
+              }
+            },
+            {
+              "gene": {
+                "name": "BLM"
+              }
+            },
+            {
+              "gene": {
+                "name": "YES1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ATP5F1C"
+              }
+            },
+            {
+              "gene": {
+                "name": "APEX1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C8"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3C2A"
+              }
+            },
+            {
+              "gene": {
+                "name": "POLK"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3R4"
+              }
+            },
+            {
+              "gene": {
+                "name": "ALOX15"
+              }
+            },
+            {
+              "gene": {
+                "name": "EHMT2"
+              }
+            },
+            {
+              "gene": {
+                "name": "DRD1"
+              }
+            },
+            {
+              "gene": {
+                "name": "POLB"
+              }
+            },
+            {
+              "gene": {
+                "name": "NFKB1"
+              }
+            },
+            {
+              "gene": {
+                "name": "ATAD5"
+              }
+            },
+            {
+              "gene": {
+                "name": "HCK"
+              }
+            },
+            {
+              "gene": {
+                "name": "GAA"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKCI"
+              }
+            },
+            {
+              "gene": {
+                "name": "PKN1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKD2"
+              }
+            },
+            {
+              "gene": {
+                "name": "ATP5F1A"
+              }
+            },
+            {
+              "gene": {
+                "name": "SIRT1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3R1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GPR35"
+              }
+            },
+            {
+              "gene": {
+                "name": "HIF1A"
+              }
+            },
+            {
+              "gene": {
+                "name": "POLI"
+              }
+            },
+            {
+              "gene": {
+                "name": "TOP2A"
+              }
+            },
+            {
+              "gene": {
+                "name": "NFKB2"
+              }
+            },
+            {
+              "gene": {
+                "name": "SCN5A"
+              }
+            },
+            {
+              "gene": {
+                "name": "ATP5F1B"
+              }
+            },
+            {
+              "gene": {
+                "name": "ALDH1A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3CD"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKCQ"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3R3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3C2G"
+              }
+            },
+            {
+              "gene": {
+                "name": "AKR1B1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3C2B"
+              }
+            },
+            {
+              "gene": {
+                "name": "STK17B"
+              }
+            },
+            {
+              "gene": {
+                "name": "POLH"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIM1"
+              }
+            },
+            {
+              "gene": {
+                "name": "KDM4E"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKCA"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP1B1"
+              }
+            },
+            {
+              "gene": {
+                "name": "HIBCH"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAOA"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKCB"
+              }
+            },
+            {
+              "gene": {
+                "name": "PKN2"
+              }
+            },
+            {
+              "gene": {
+                "name": "UGT3A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "AVPR2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PKN3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3C3"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP1A2"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3R2"
+              }
+            },
+            {
+              "gene": {
+                "name": "RECQL"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKD1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GALK1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKCH"
+              }
+            },
+            {
+              "gene": {
+                "name": "PON1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKCZ"
+              }
+            },
+            {
+              "gene": {
+                "name": "ALOX15B"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP3A4"
+              }
+            },
+            {
+              "gene": {
+                "name": "MAPT"
+              }
+            },
+            {
+              "gene": {
+                "name": "RELA"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C9"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP2C19"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKD3"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3CG"
+              }
+            },
+            {
+              "gene": {
+                "name": "HSF1"
+              }
+            },
+            {
+              "gene": {
+                "name": "TOP1"
+              }
+            },
+            {
+              "gene": {
+                "name": "F2"
+              }
+            },
+            {
+              "gene": {
+                "name": "EGFR"
+              }
+            },
+            {
+              "gene": {
+                "name": "PTPN1"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3R6"
+              }
+            },
+            {
+              "gene": {
+                "name": "PRKCE"
+              }
+            },
+            {
+              "gene": {
+                "name": "HSPB1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "QUERCETIN DIHYDRATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "POLI"
+              }
+            },
+            {
+              "gene": {
+                "name": "BLM"
+              }
+            },
+            {
+              "gene": {
+                "name": "POLB"
+              }
+            },
+            {
+              "gene": {
+                "name": "POLK"
+              }
+            },
+            {
+              "gene": {
+                "name": "POLH"
+              }
+            },
+            {
+              "gene": {
+                "name": "WRN"
+              }
+            },
+            {
+              "gene": {
+                "name": "APEX1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "QUERCETIN-3'-O-PHOSPHATE",
+          "interactions": [
+            {
+              "gene": {
+                "name": "ABCA5"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABCB1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "QUERCETIN",
+          "interactions": [
+            {
+              "gene": {
+                "name": "MAPK3"
+              }
+            },
+            {
+              "gene": {
+                "name": "MBP"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3CB"
+              }
+            },
+            {
+              "gene": {
+                "name": "GSR"
+              }
+            },
+            {
+              "gene": {
+                "name": "APOB"
+              }
+            },
+            {
+              "gene": {
+                "name": "CDC25C"
+              }
+            },
+            {
+              "gene": {
+                "name": "PIK3CA"
+              }
+            },
+            {
+              "gene": {
+                "name": "ABL1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP1A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "CD34"
+              }
+            },
+            {
+              "gene": {
+                "name": "BAX"
+              }
+            },
+            {
+              "gene": {
+                "name": "E2F1"
+              }
+            },
+            {
+              "gene": {
+                "name": "GABPA"
+              }
+            },
+            {
+              "gene": {
+                "name": "CYP19A1"
+              }
+            },
+            {
+              "gene": {
+                "name": "XDH"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

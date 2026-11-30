@@ -1,0 +1,42 @@
+% Problem Formulation -- \input by main.tex
+\section{Problem Formulation}
+\label{sec:formulation}
+% Adapted from proposal appendices/formulation.tex.
+
+\subsection{Network quantities}
+
+Let $G=(V,E)$ be the interactome (largest connected component) and $d(u,v)$ the shortest-path length. For drug $i$ with target set $T_i\subseteq V$ and AD module $S$, the closest distance and its standardized score are \cite{guney2016network}
+\begin{equation}
+d_c(S,T_i)=\frac{1}{|T_i|}\sum_{t\in T_i}\min_{s\in S} d(t,s), \qquad z_i=\frac{d_c(S,T_i)-\mu_i}{\sigma_i},
+\end{equation}
+where $\mu_i,\sigma_i$ come from degree-matched random target sets. For two target sets $A=T_i$, $B=T_j$, the network separation is \cite{menche2015uncovering,cheng2019combinations}
+\begin{equation}
+s_{AB}=\langle d_{AB}\rangle-\frac{\langle d_{AA}\rangle+\langle d_{BB}\rangle}{2}.
+\end{equation}
+
+\subsection{Rewards and penalties}
+
+Drug $i$ is eligible if it has at least one target in $G$ and $z_i<0$; drugs not closer than chance are excluded rather than given negative rewards. The reward is $w_i=\min(-z_i,z_{\max})/\max_j\min(-z_j,z_{\max})\in(0,1]$ with $z_{\max}=10$. The penalty is $P_{ij}=\max(0,-s_{ij})$, normalized to $[0,1]$. $P$ penalizes \emph{target overlap in the network}, which Cheng et al.\ associated with non-efficacious pairs \cite{cheng2019combinations}. It is not a measure of adverse interactions, synergy or pharmacokinetic interference.
+
+\subsection{The constrained problem}
+
+With $x_i\in\{0,1\}$ ($x_i=1$: drug $i$ selected),
+\begin{equation}
+\min_{\bx}\ f(\bx)=-\sum_{i}w_ix_i+\lambda\sum_{i<j}P_{ij}x_ix_j \quad\text{s.t.}\quad \sum_i x_i=k.
+\label{eq:constrained}
+\end{equation}
+This is the problem every solver is judged on. The classical solvers search only valid $k$-subsets, so they need no penalty.
+
+\subsection{Penalty QUBO and Ising form}
+
+For QAOA, adding $A(\sum_i x_i-k)^2$ and using $x_i^2=x_i$ gives $E(\bx)=\sum_i a_ix_i+\sum_{i<j}b_{ij}x_ix_j+c$ with
+\begin{equation}
+a_i=-w_i+A(1-2k),\quad b_{ij}=\lambda P_{ij}+2A,\quad c=Ak^2.
+\label{eq:qubo}
+\end{equation}
+
+\textbf{Proposition (penalty bound).} Let $w_{\max}=\max_i w_i$ and $R_{\max}=\max_i\sum_{j\ne i}P_{ij}$. If $A>\max(w_{\max},\lambda R_{\max})$, every $\bx$ with $\sum_ix_i\ne k$ has a single-bit neighbor with strictly lower $E$, so every global minimizer of $E$ satisfies the constraint and minimizes \eqref{eq:constrained}.
+
+\textit{Proof.} Let $m=\sum_ix_i$. If $m>k$, turning off any selected $i$ changes $f$ by at most $w_{\max}$ and the penalty by $A[1-2(m-k)]\le -A$. If $m<k$, turning on any unselected $i$ changes $f$ by at most $\lambda R_{\max}$ and the penalty by $A[2(m-k)+1]\le -A$. In both cases the total change is negative. On the constraint set the penalty is zero, so $E=f$. $\square$
+
+We use $A=\alpha\max(w_{\max},\lambda R_{\max})$ with multiplier $\alpha=1.1$ by default (also $2$ and $4$ in tests). With $x_i=(1-z_i)/2$ the QUBO maps to $H=\sum_i h_iZ_i+\sum_{i<j}J_{ij}Z_iZ_j+C$, where $J_{ij}=b_{ij}/4$, $h_i=-a_i/2-\tfrac14\sum_{j\ne i}b_{ij}$, and the offset $C$ is stored so decoded energies equal $f$.
