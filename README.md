@@ -31,7 +31,7 @@ scripts/build_native.sh     # compiles the native solver extension(s); needs nvq
 uv run python/main.py --platforms exact_cpu --k 2 --brute-force-check
 ```
 
-On Windows, double-click `run.bat`. It offers the first-time setup (a `.venv`, then a CMake build that includes the AVX2 module and, when `nvcc` is found, the CUDA ones), then a menu: scalar vs AVX2 (and CUDA) on a random problem, the real data, the speed benchmark, the tests, and rebuild. `run.bat <options>` passes options straight to `python\main.py`.
+On Windows, double-click `run.bat`. It offers the first-time setup (a `.venv`, then a CMake build that includes the AVX2 module and, when `nvcc` is found, the CUDA ones), then a menu. **P runs the whole test pipeline** for C, AVX2 and CUDA: build, tests, the real data, cross-platform agreement, reference answers, speed with the proposal's timing method, time to answer, peak memory, GPU counters and one report. The same as `run.bat --pipeline quick` or `full`; see [`docs/modules/evaluation.md`](docs/modules/evaluation.md). The other menu items are: scalar vs AVX2 (and CUDA) on a random problem, the real data, the speed benchmark, the tests, and rebuild. `run.bat <options>` passes options straight to `python\main.py`.
 
 ## Proposal
 

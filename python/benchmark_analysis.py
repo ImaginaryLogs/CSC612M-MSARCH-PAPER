@@ -133,21 +133,24 @@ def _optimum(runs: pd.DataFrame) -> pd.Series:
 
 
 def time_to_answer(df: pd.DataFrame, target: float = 0.99, tol: float = 1e-6,
-                   best_only: bool = True) -> pd.DataFrame:
+                   best_only: bool = True, time_column: str = "t_kernel") -> pd.DataFrame:
     """!
     @brief Time to answer of the annealing runs (evaluation.tex, "Speed"): the time to be
            `target` sure of reaching the known-best energy,
            t_run * ceil(ln(1 - target) / ln(1 - p_succ)).
     A run succeeds when its best energy is within tol of the instance's optimum (see
     _optimum()); p_succ is the share of runs (seeds) of one setting that succeed, and t_run
-    their median t_kernel. p_succ = 1 needs one run; p_succ = 0 gives repeats = t_answer =
-    inf. Exact-search runs only supply the optimum. Instances with no known optimum are left out.
+    their median `time_column`. p_succ = 1 needs one run; p_succ = 0 gives repeats =
+    t_answer = inf. Exact-search runs only supply the optimum. Instances with no known
+    optimum are left out.
     @param df Run records, as returned by load_runs().
     @param target Required probability of having seen the optimum at least once.
     @param tol Energy tolerance for a success.
     @param best_only Keep, per (instance, platform), only the (chains, sweeps) setting with the
            lowest t_answer -- each platform at its own best setting, as evaluation.tex compares
            them. False returns every setting.
+    @param time_column Which time is t_run: "t_kernel" (for the GPU platforms the kernels
+           alone), or e.g. "t_end_to_end", the whole solver call, which the evaluation uses.
     @return Columns TTA_COLUMNS, sorted by n, k, instance, platform, chains, sweeps.
     @see docs/modules/benchmark-analysis.md
     """
@@ -159,7 +162,7 @@ def time_to_answer(df: pd.DataFrame, target: float = 0.99, tol: float = 1e-6,
     opt = _optimum(runs)
     runs = runs[~runs["platform"].astype(str).str.startswith("exact")
                 & runs["instance_id"].isin(opt.index)
-                & (pd.to_numeric(runs["t_kernel"], errors="coerce") > 0)]
+                & (pd.to_numeric(runs[time_column], errors="coerce") > 0)]
     if runs.empty:
         return pd.DataFrame(columns=TTA_COLUMNS)
     runs = runs.assign(success=(runs["e_solver"] - runs["instance_id"].map(opt)) <= tol)
@@ -167,7 +170,7 @@ def time_to_answer(df: pd.DataFrame, target: float = 0.99, tol: float = 1e-6,
     keys = ["instance_id", "n", "k", "platform", "chains", "sweeps"]
     table = runs.groupby(keys, as_index=False).agg(runs=("success", "size"),
                                                    successes=("success", "sum"),
-                                                   t_run=("t_kernel", "median"))
+                                                   t_run=(time_column, "median"))
     table["p_succ"] = table["successes"] / table["runs"]
     with np.errstate(divide="ignore"):
         repeats = np.ceil(np.log1p(-target) / np.log1p(-table["p_succ"].clip(upper=1.0)))

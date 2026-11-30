@@ -19,7 +19,7 @@ data_collectors.py  ->  Instance  ->  module_interface.py (per platform)  ->  va
      (collect)          (consolidate)         (solve)                          (grade)              (compare timing)
 ```
 
-`orchestrator.py` runs these in sequence; `main.py` is just the CLI front door. See `docs/architecture.md` for the file layout and `docs/modules/orchestrator.md` for the stage-by-stage contract.
+`python/evaluate.py` (`run.bat` option P) runs the whole evaluation on top of these: tests, agreement, timing, time to answer, memory and a report ([`modules/evaluation.md`](modules/evaluation.md)). `orchestrator.py` runs these in sequence; `main.py` is just the CLI front door. See `docs/architecture.md` for the file layout and `docs/modules/orchestrator.md` for the stage-by-stage contract.
 
 1. **Collect** (`data_collectors.py`) — pulls drugs, their gene targets, the AD gene module, and a protein-protein interactome from live, cited public APIs (DGIdb, NCBI, STRING), caching every raw response under `data/raw/` with a SHA-256 manifest for provenance.
 2. **Consolidate** (`data_collectors.build_instance()`) — turns that into one solver-ready `Instance`: `n` drugs, reward vector `w`, penalty matrix `P`, choose `k`.
@@ -35,7 +35,7 @@ data_collectors.py  ->  Instance  ->  module_interface.py (per platform)  ->  va
 | `scalar` | Simulated annealing (swap moves), plain scalar C — the reference the SIMD/GPU versions must match decision-for-decision | **Built**, float mode (`src/sa_scalar.c` + `src/module_2.cpp`); integer deterministic mode still open — see `docs/TODO.md` |
 | `avx2` | The same SA, hot loop in NASM assembly (`ymm` registers): g update, 8-lane Philox, 8-wide speculative accept test | **Built** (`src/asm/sa_avx2.asm` + `src/sa_avx2.c` + `src/module_2_avx.cpp`); same decisions as `scalar`, 2.2–3.7× faster — see [`modules/sa-avx2.md`](modules/sa-avx2.md) |
 | `cuda` | SA with many independent chains, one GPU thread per chain (v1) | **Built** (`src/sa_cuda.cu` + `src/module_4_cuda.cpp`); same decisions as `scalar` and `avx2` — see [`modules/sa-cuda.md`](modules/sa-cuda.md) |
-| `cuda_v2` | The same, one warp (32 threads) per chain, `g` in shared memory (v2) | **Built** (`src/sa_cuda_v2.cu`); same decisions as `cuda`, `scalar` and `avx2`; faster than v1 at every size and chain count measured, except a tie at n = 64 with 16,384 or more chains; up to 105× one AVX2 thread at n = 2,048 |
+| `cuda_v2` | The same, one warp (32 threads) per chain, `g` in shared memory (v2) | **Built** (`src/sa_cuda_v2.cu`); same decisions as `cuda`, `scalar` and `avx2`; faster than v1 at every size and chain count measured, except a tie at n = 64 with 16,384 or more chains; 13–63× one AVX2 thread running many chains (38× at n = 2,048) |
 | `qaoa` | Standard QAOA on CUDA-Q's GPU state-vector simulator, penalty-encoded `k`-exactly constraint; Sub-QUBO decomposition (`qaoa_window`) past 26 qubits | **Built** (`src/module_3_qaoa.cpp`, `src/qaoa/`) — see [`modules/qaoa-cudaq.md`](modules/qaoa-cudaq.md) |
 | `exact_cuda` | GPU exact search, cross-checked against `exact_cpu` | **Built** (`src/exact_cuda.cu` + `src/module_4_cuda.cpp`); same team, energy and tie count as `exact_cpu`, bit for bit — see [`modules/exact-cuda.md`](modules/exact-cuda.md) |
 

@@ -66,6 +66,21 @@ def test_answer_does_not_depend_on_the_launch_shape(blocks: int) -> None:
     _same(*_both(inst, chains=blocks))
 
 
+def test_split_into_many_launches() -> None:
+    """!
+    @brief 2 blocks make the first launch 131,072 teams, so these searches take several
+           launches: the answer must not change, even when teams tie across launches.
+    """
+    cpu, gpu = _both(synthetic_instance(80, 4, seed=9), chains=2)  # 1.6 M teams
+    _same(cpu, gpu)
+    assert gpu.extra["launches"] >= 3
+    n, k = 60, 4
+    ties = Instance(id="ties", n=n, k=k, lam=1.0, w=np.ones(n, np.float32), P=np.zeros((n, n), np.float32))
+    cpu, gpu = _both(ties, chains=2)  # all 487,635 teams tie
+    _same(cpu, gpu)
+    assert gpu.extra["launches"] >= 2 and gpu.best == [0, 1, 2, 3] and gpu.ties == comb(n, k)
+
+
 def test_global_memory_path_for_large_n() -> None:
     """!@brief n = 150: P (90 KB) no longer fits in shared memory, so the kernel reads it from global."""
     inst = synthetic_instance(150, 2, seed=1)

@@ -116,20 +116,22 @@ build\Release\sa_cuda_bench.exe    & rem --quick, --n, --chains, --lane0, --per-
 
 ## Results
 
-Intel Core Ultra 7 265KF and NVIDIA GeForce RTX 5070 Ti (driver 610.88), Windows 11, MSVC 19.52 + CUDA 13.2. Random instances, k = 5, T 2 → 0.02, λ = 1. Each chain gets 25,600 proposals up to n = 1,024, then 20 sweeps (40,960 at n = 2,048; 81,920 at 4,096; 163,840 at 8,192). Best of 3, except n = 4,096 and 8,192 (marked \*: one run, up to 4,096 chains). Sizes from n = 2,048 up were run in two passes, and each entry keeps the better one. Rates are **end to end**: the whole solve call, including host setup and copies. CPU numbers are one thread pinned to a P-core; in this MSVC build the "scalar" C code is partly auto-vectorized. At 64 chains every GPU kernel returned the same answer as AVX2 at every n.
+Intel Core Ultra 7 265KF and NVIDIA GeForce RTX 5070 Ti (driver 610.88), Windows 11, MSVC 19.52 + CUDA 13.2. Random instances, k = 5, T 2 → 0.02, λ = 1. Each chain gets 25,600 proposals up to n = 1,024, then 20 sweeps (40,960 at n = 2,048; 81,920 at 4,096; 163,840 at 8,192). Best of 3, except n = 4,096 and 8,192 (marked \*: one run, up to 4,096 chains). Sizes from n = 2,048 up were run in two passes, and each entry keeps the better one. Rates are **end to end**: the whole solve call, including host setup and copies. CPU numbers are one thread pinned to a P-core, with many chains (see the correction below the first table); in this MSVC build the "scalar" C code is partly auto-vectorized. At 64 chains every GPU kernel returned the same answer as AVX2 at every n.
 
 These tables are from v1 with the row-wise rebuild of `g` ([Profiling](#profiling)). The PC was in normal use, with other programs open. v2 and AVX2, whose code did not change, came out within 7% of an earlier run of the same tables in all but one case (AVX2 at n = 4,096, 9% lower), so read differences of a few percent as noise. [Profiling](#profiling) also found that more chains do not help the \* sizes.
 
 **Best throughput** (million proposals per second; chain count in brackets)
 
-| n | AVX2, 1 thread | v1, best | v2, best | v2 vs AVX2 | v1 vs AVX2 |
+| n | AVX2, 1 thread, many chains | v1, best | v2, best | v2 vs AVX2 | v1 vs AVX2 |
 |---:|---:|---:|---:|---:|---:|
-| 64 | 130 | 7,968 (16,384) | 8,213 (65,536) | 63× | 61× |
-| 256 | 101 | 1,963 (16,384) | 3,288 (65,536) | 33× | 20× |
-| 1,024 | 19.5 | 327 (4,096) | 1,332 (65,536) | 68× | 17× |
-| 2,048 | 6.7 | 100 (4,096) | **707** (65,536) | **105×** | 15× |
-| 4,096\* | 2.7 | 30 (4,096) | 178 (4,096) | 66× | 11× |
-| 8,192\* | 1.3 | 13.3 (4,096) | 35 (4,096) | 28× | 11× |
+| 64 | 131 | 7,968 (16,384) | 8,213 (65,536) | 63× | 61× |
+| 256 | 106 | 1,963 (16,384) | 3,288 (65,536) | 31× | 19× |
+| 1,024 | 44.8 | 327 (4,096) | 1,332 (65,536) | 30× | 7.3× |
+| 2,048 | 18.5 | 100 (4,096) | 707 (65,536) | 38× | 5.4× |
+| 4,096\* | 6.3 | 30 (4,096) | 178 (4,096) | 28× | 4.8× |
+| 8,192\* | 2.6 | 13.3 (4,096) | 35 (4,096) | 13× | 5.1× |
+
+**Correction (2026-11-30).** Earlier versions of this table timed AVX2 with 8 chains, and their GPU-to-AVX2 ratios were too high from n = 1,024 up (for example 105× at n = 2,048, now 38×). Each CPU solve first builds `lambda*P` on one thread (about 30 ms at n = 2,048 and 0.5 s at 8,192), and with 8 chains that setup dominated, so AVX2 came out 2–2.8× too slow. The GPU figures, from thousands of chains, hardly feel it. The AVX2 column is now the rate with many chains: `sa_cuda_bench` times 8 and 64 chains and fits time = setup + chains × per-chain time. At n = 2,048 that fit predicted a 256-chain run within 1.4%. The [evaluation pipeline](evaluation.md) compares at equal chain counts.
 
 **v2 ÷ v1 throughput** (speculative, by number of chains)
 

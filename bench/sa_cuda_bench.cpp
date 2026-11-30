@@ -17,9 +17,12 @@
  * update, and how many proposals one speculative v2 pass decides. These are counts from
  * the decisions themselves (every backend makes the same ones), not profiler readings.
  *
- * For each n, the CPU backends (scalar, and AVX2 when built) run a few chains on one
- * thread; their throughput does not depend on the number of chains, since they run one
- * chain after another. v1 and v2 run R chains at once, for a range of R. --lane0 adds v2
+ * For each n, the CPU backends (scalar, and AVX2 when built) run on one thread, one chain
+ * after another. Each solve first builds lambda*P once (O(n^2): about 30 ms at n = 2048,
+ * 0.5 s at 8192), so a CPU rate does depend on the number of chains. The CPU time is a
+ * fixed setup plus the same time per chain, so it is timed at 8 and 64 chains and the
+ * rate given is the one with many chains (setup spread thin), which is what to compare
+ * with the GPU's best over many chains. v1 and v2 run R chains at once, for a range of R. --lane0 adds v2
  * with lane 0 deciding (v2_speculate off); --per-block sets v2's chains per block. Every
  * run uses the same synthetic instance, schedule (T0 = 2 -> T1 = 0.02, lambda = 1) and
  * proposals per chain. Rates are end to end (the whole solve call, as Python sees it);
@@ -152,6 +155,29 @@ static void write_csv(FILE *csv, int n, int k, const char *name, int chains, con
     fprintf(csv, ",%.3f,", rate_of(o) / 1e6);
     if (gpu) fprintf(csv, "%d,%d", o.stats.launches, o.stats.chains_per_block);
     fprintf(csv, "\n");
+}
+
+/* A CPU backend's setup time per solve and its rate with many chains. */
+struct CpuRate {
+    double setup = 0; /* seconds: the part of a solve that does not grow with chains */
+    double many = 0;  /* proposals per second with the setup spread over many chains */
+};
+
+/* Fits time = setup + chains * chain_time from solves with 8 and 64 chains. */
+static CpuRate cpu_rate(Kind kind, const char *name, const SaProblem &p, SaSettings s, int repeats,
+                        long long per_chain, FILE *csv)
+{
+    s.chains = 8;
+    const Outcome few = time_solve(kind, p, s, repeats);
+    write_csv(csv, p.n, p.k, name, 8, few, false);
+    s.chains = 64;
+    const Outcome more = time_solve(kind, p, s, repeats);
+    write_csv(csv, p.n, p.k, name, 64, more, false);
+    const double chain_time = (more.wall - few.wall) / (64 - 8);
+    CpuRate rate;
+    rate.setup = std::max(0.0, few.wall - 8 * chain_time);
+    rate.many = chain_time > 0 ? (double)per_chain / chain_time : rate_of(more);
+    return rate;
 }
 
 /* The settings every mode shares: the schedule and, unless --sweeps is given, enough
@@ -394,21 +420,18 @@ static int run(int argc, char **argv)
         s.chains = 64;
         for (const auto &g : gpus) time_solve(g.first, p, s, 1);
 
-        s.chains = 8;
-        const Outcome scalar = time_solve(Kind::Scalar, p, s, repeats);
-        write_csv(csv, n, k, "scalar", 8, scalar, false);
-        Outcome cpu = scalar;
-        if (have_avx2) {
-            cpu = time_solve(Kind::Avx2, p, s, repeats);
-            write_csv(csv, n, k, "avx2", 8, cpu, false);
-        }
+        const long long per_chain = (long long)s.sweeps * n;
+        /* time(R chains) = setup + R * chain_time: fitted from 8 and 64 chains. */
+        const CpuRate scalar = cpu_rate(Kind::Scalar, "scalar", p, s, repeats, per_chain, csv);
+        CpuRate cpu = scalar;
+        if (have_avx2) cpu = cpu_rate(Kind::Avx2, "avx2", p, s, repeats, per_chain, csv);
         s.chains = 1;
         const Outcome one_cpu = time_solve(cpu_kind, p, s, repeats);
 
-        printf("\n## n = %d  (%d sweeps, %lld proposals per chain)\n\n", n, s.sweeps,
-               (long long)s.sweeps * n);
-        printf("CPU, one thread: scalar %.1f Msteps/s", rate_of(scalar) / 1e6);
-        if (have_avx2) printf(", AVX2 %.1f Msteps/s", rate_of(cpu) / 1e6);
+        printf("\n## n = %d  (%d sweeps, %lld proposals per chain)\n\n", n, s.sweeps, per_chain);
+        printf("CPU, one thread, many chains: scalar %.1f Msteps/s (setup %.1f ms per solve)",
+               scalar.many / 1e6, 1e3 * scalar.setup);
+        if (have_avx2) printf(", AVX2 %.1f Msteps/s (setup %.1f ms)", cpu.many / 1e6, 1e3 * cpu.setup);
         printf(".\nOne chain, end to end: %s %.3f ms", cpu_name, 1e3 * one_cpu.wall);
         for (const auto &g : gpus) {
             const Outcome one = time_solve(g.first, p, s, repeats);
@@ -449,7 +472,7 @@ static int run(int argc, char **argv)
                 write_csv(csv, n, k, g.second, chains, o, true);
             }
             if (v2_fits) printf(" %.2fx |", v2 / v1);
-            printf(" %.2fx |\n", best / rate_of(cpu));
+            printf(" %.2fx |\n", best / cpu.many);
             fflush(stdout);
         }
     }

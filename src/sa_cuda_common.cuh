@@ -81,6 +81,34 @@ inline void check(cudaError_t err, const char *what) {
     throw std::runtime_error(std::string("sa_cuda: ") + what + ": " + cudaGetErrorString(err));
 }
 
+/// GPU memory of the solve running on this thread, for SaCudaStats' peak figures.
+struct DeviceMemory {
+    size_t held = 0;          // bytes asked for and not yet freed
+    size_t peak = 0;          // the most of `held`
+    size_t free_at_start = 0; // the driver's free memory before the first allocation
+};
+thread_local DeviceMemory device_memory;
+
+inline size_t driver_free_bytes() {
+    size_t free_bytes = 0, total_bytes = 0;
+    check(cudaMemGetInfo(&free_bytes, &total_bytes), "cudaMemGetInfo");
+    return free_bytes;
+}
+
+/// Starts a solve's memory figures; call after the CUDA context exists.
+inline void start_memory_stats() {
+    device_memory = DeviceMemory{};
+    device_memory.free_at_start = driver_free_bytes();
+}
+
+/// Fills the memory figures; call while the solve's device buffers are still alive.
+inline void finish_memory_stats(SaCudaStats &stats) {
+    stats.device_bytes = device_memory.peak;
+    const size_t free_now = driver_free_bytes();
+    stats.device_driver_bytes =
+        device_memory.free_at_start > free_now ? device_memory.free_at_start - free_now : 0;
+}
+
 /// A device array of `count` elements (never a zero-byte request).
 template <class T>
 struct DeviceBuffer {
@@ -88,8 +116,13 @@ struct DeviceBuffer {
     size_t bytes = 0;
     explicit DeviceBuffer(size_t count) : bytes(count * sizeof(T)) {
         check(cudaMalloc(&p, bytes + sizeof(T)), "cudaMalloc");
+        device_memory.held += bytes + sizeof(T);
+        device_memory.peak = std::max(device_memory.peak, device_memory.held);
     }
-    ~DeviceBuffer() { cudaFree(p); }
+    ~DeviceBuffer() {
+        cudaFree(p);
+        device_memory.held -= bytes + sizeof(T);
+    }
     DeviceBuffer(const DeviceBuffer &) = delete;
     DeviceBuffer &operator=(const DeviceBuffer &) = delete;
     void upload(const T *host) {
@@ -204,6 +237,15 @@ inline SaStatus build_model(const SaProblem &p, HostModel &m) {
         m.neg_ln_u[x] = static_cast<float>(-std::log(u));
     }
     return SA_OK;
+}
+
+/// The bytes a solve's host vectors hold.
+template <class T>
+size_t vector_bytes(const std::vector<T> &v) {
+    return v.capacity() * sizeof(T);
+}
+inline size_t model_bytes(const HostModel &m) {
+    return vector_bytes(m.w) + vector_bytes(m.lam_p) + vector_bytes(m.neg_ln_u) + vector_bytes(m.temps);
 }
 
 inline SaStatus build_schedule(HostModel &m, double t0, double t1, int sweeps) {

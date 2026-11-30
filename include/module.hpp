@@ -10,6 +10,7 @@
  * @see docs/modules/module-interface.md
  */
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -60,6 +61,11 @@ struct Result {
     double t_d2h = 0.0;       ///< seconds copying back (0 on the CPU)
     long long proposals = 0;  ///< teams scored (exact) or swaps proposed (SA)
     long long accepts = 0;    ///< swaps accepted (SA only)
+    int launches = 0;         ///< exact_cuda: kernel launches the search was split into
+    // Peak memory of the exact solvers (bytes).
+    size_t mem_host_bytes = 0;          ///< the solver's host arrays
+    size_t mem_device_bytes = 0;        ///< exact_cuda: GPU memory asked for
+    size_t mem_device_driver_bytes = 0; ///< exact_cuda: fall in the driver's free GPU memory
 };
 
 /**

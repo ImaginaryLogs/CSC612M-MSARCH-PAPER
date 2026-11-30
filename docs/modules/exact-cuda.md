@@ -10,6 +10,7 @@ Platform `exact_cuda`, extension `module_4_cuda` (`src/exact_cuda.cu` + `src/mod
 - The block reduction, and then the host reduction over blocks, keep the lowest energy and break ties by the lowest rank. `exact_cpu` keeps the first team it sees, so this picks the same one. Tie counts are added up.
 - `w` and `P` are copied into shared memory when they fit (n ≲ 110 on 48 KB), else read through the read-only cache.
 - Launch: 256 threads per block and 16 blocks per SM by default. `ModuleConfig.chains > 1` sets the block count instead. The answer does not depend on the launch shape.
+- **Split into short launches.** Windows resets a display GPU whose kernel runs longer than about 2 s (TDR), and one launch covered the whole search, so large searches would have been cut off. The ranks now go in launches of about 0.1 s each, sized from the previous one, and each block keeps a running best on the GPU. `extra["launches"]` counts them. This changes nothing in the answer: `test_split_into_many_launches` checks it, including ties that span launches. It allows exact reference answers such as C(512, 5) = 2.9·10¹¹ teams.
 - Limits: `k ≤ 32` and `C(n, k) < 2^63`.
 
 `t_h2d`, `t_kernel` and `t_d2h` are CUDA-event times. CUDA context creation is excluded.

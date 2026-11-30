@@ -46,6 +46,14 @@ struct SaCudaStats {
     int blocks = 0;         ///< thread blocks per launch (v1: 32 threads each)
     int chains_per_block = 0;        ///< v2: warps per block
     size_t shared_bytes_per_block = 0; ///< v2: dynamic shared memory per block
+    // Peak memory of the solve (shared memory, which is on-chip, is not included).
+    size_t device_bytes = 0;         ///< most GPU memory asked for at once (cudaMalloc)
+    /// How much the driver's free GPU memory fell from before the first allocation to
+    /// after the last kernel. It includes what CUDA reserves on its own (loaded code,
+    /// stack space, allocation granules) the first time in a process, and can be 0 later,
+    /// when CUDA reuses memory it already holds. Other programs also affect it.
+    size_t device_driver_bytes = 0;
+    size_t host_bytes = 0;           ///< the solver's host arrays (model, results, trace copy)
 };
 
 /**

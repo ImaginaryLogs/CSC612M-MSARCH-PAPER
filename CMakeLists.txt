@@ -17,6 +17,22 @@ option(AD_BUILD_PYTHON "Build the pybind11 extension modules (needs Python and p
 # -O2 -fno-tree-vectorize keeps the compiler from quietly vectorizing the scalar baseline
 # that the AVX2 version is timed against (paper decision D4).
 enable_testing()
+
+# sa_mem: counts the heap memory the C annealers hold (include/sa_mem.h), for the
+# evaluation's peak-memory figures. ad_track_allocations() force-includes
+# src/sa_mem_hooks.h into a target's C sources, which routes their malloc/free through it
+# without editing them.
+add_library(sa_mem STATIC src/sa_mem.c)
+target_include_directories(sa_mem PUBLIC include)
+set_target_properties(sa_mem PROPERTIES POSITION_INDEPENDENT_CODE ON)
+function(ad_track_allocations target)
+  set(hooks "${CMAKE_CURRENT_SOURCE_DIR}/src/sa_mem_hooks.h")
+  target_compile_options(${target} PRIVATE
+    "$<$<AND:$<COMPILE_LANGUAGE:C>,$<C_COMPILER_ID:MSVC>>:/FI${hooks}>"
+    "$<$<AND:$<COMPILE_LANGUAGE:C>,$<C_COMPILER_ID:GNU,Clang>>:SHELL:-include \"${hooks}\">")
+  target_link_libraries(${target} PUBLIC sa_mem)
+endfunction()
+
 function(add_sa_scalar target)
   add_library(${target} STATIC src/sa_scalar.c)
   target_include_directories(${target} PUBLIC include)
@@ -27,6 +43,7 @@ function(add_sa_scalar target)
   if(NOT WIN32)
     target_link_libraries(${target} PUBLIC m)
   endif()
+  ad_track_allocations(${target})
 
   add_executable(${target}_test tests/sa_scalar_test.c)
   target_link_libraries(${target}_test PRIVATE ${target})
@@ -74,6 +91,7 @@ if(AD_BUILD_AVX2)
   if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(sa_avx2 PRIVATE $<$<COMPILE_LANGUAGE:C>:-O2 -Wall -Wextra>)
   endif()
+  ad_track_allocations(sa_avx2)
 
   add_executable(sa_avx2_test tests/sa_avx2_test.c)
   target_link_libraries(sa_avx2_test PRIVATE sa_avx2)

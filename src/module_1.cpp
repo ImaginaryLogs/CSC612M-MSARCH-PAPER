@@ -89,6 +89,9 @@ Result solve_exact(const Instance& inst) {
     res.ties = static_cast<int>(ties);
     res.proposals = proposals;
     res.accepts = 0;  // no accept/reject step -- brute force, not a Markov chain
+    // The copy of the instance (w and P) and the two team arrays.
+    res.mem_host_bytes = (inst.w.capacity() + inst.P.capacity()) * sizeof(float) +
+                         (idx.capacity() + best_sel.capacity()) * sizeof(int);
     return res;
 }
 
@@ -150,6 +153,9 @@ py::dict result_to_py(const combo::Result& res) {
     out["t_d2h"] = res.t_d2h;
     out["proposals"] = res.proposals;
     out["accepts"] = res.accepts;
+    py::dict extra;
+    extra["mem_host_bytes"] = res.mem_host_bytes;
+    out["extra"] = extra;
     return out;
 }
 

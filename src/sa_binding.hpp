@@ -11,6 +11,7 @@
  * @see docs/modules/module-interface.md
  */
 
+#include "sa_mem.h"
 #include "sa_scalar.h"
 
 #include <chrono>
@@ -68,8 +69,10 @@ inline void throw_for_status(SaStatus status, const std::string &platform) {
  * @param solve_fn  The SA core.
  * @param traced_fn The same core with an energy trace, run instead when
  *                  config.record_process is set; nullptr (e.g. AVX2) refuses that flag.
- * @return The RunResultsMessage solver fields as a dict, plus "trace" (with trace_steps)
- *         and "energy_trace" (with record_process).
+ * @return The RunResultsMessage solver fields as a dict, plus "trace" (with trace_steps),
+ *         "energy_trace" (with record_process) and extra["mem_host_bytes"], the most heap
+ *         memory the C core held during the call (include/sa_mem.h; 0 for the CUDA cores,
+ *         whose binding reports its own memory).
  * @throws std::runtime_error on a platform mismatch; std::invalid_argument on bad shapes,
  *         missing temperatures, or a status the core rejects.
  */
@@ -140,13 +143,17 @@ inline py::dict solve(py::object instance, py::object config, const std::string 
     }
 
     SaStatus status;
+    size_t held_before = 0, heap_peak = 0;
     const auto start = std::chrono::steady_clock::now();
     {
         py::gil_scoped_release unlocked;  // a long run should not freeze other Python threads
         uint8_t *trace_ptr = trace.empty() ? nullptr : trace.data();
+        held_before = sa_mem_current_bytes();
+        sa_mem_reset_peak();
         status = energy_trace.empty()
                      ? solve_fn(&problem, &settings, &result, trace_ptr)
                      : traced_fn(&problem, &settings, &result, trace_ptr, energy_trace.data());
+        heap_peak = sa_mem_peak_bytes() - held_before;  // per thread, so on this one
     }
     const auto stop = std::chrono::steady_clock::now();
     throw_for_status(status, platform);
@@ -160,6 +167,9 @@ inline py::dict solve(py::object instance, py::object config, const std::string 
     out["t_d2h"] = 0.0;
     out["proposals"] = static_cast<long long>(result.proposals);
     out["accepts"] = static_cast<long long>(result.accepts);
+    py::dict extra;
+    extra["mem_host_bytes"] = heap_peak;
+    out["extra"] = extra;
     if (!trace.empty()) {
         // One row per chain, one column per traced step: 1 = accepted, 0 = rejected.
         out["trace"] = py::array_t<uint8_t>(

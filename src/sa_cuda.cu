@@ -270,6 +270,7 @@ SaStatus solve_v1(const SaProblem &p, const SaSettings &s, SaResult &result, uin
 
     require_device();
     check(cudaFree(nullptr), "CUDA init");  // creating the context is not timed
+    start_memory_stats();
 
     const size_t row = row_length(n);
     DeviceBuffer<float> lam_p_d(n * row), w_d(n), temps_d(model.temps.size()),
@@ -331,6 +332,8 @@ SaStatus solve_v1(const SaProblem &p, const SaSettings &s, SaResult &result, uin
     stats.t_h2d = seconds_between(e0, e1);
     stats.t_kernel = seconds_between(e1, e2);
     stats.t_d2h = seconds_between(e2, e3);
+    finish_memory_stats(stats);
+    stats.host_bytes = model_bytes(model) + vector_bytes(best_teams) + vector_bytes(accepts) + trace_bytes;
 
     pick_best_chain(p, s, model.can_swap, accepts,
                     [&](size_t c, size_t x) { return best_teams[x * chains + c]; }, result);

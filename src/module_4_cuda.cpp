@@ -66,6 +66,12 @@ py::dict solve_exact(const py::object& instance, const py::object& config) {
     out["t_d2h"] = res.t_d2h;
     out["proposals"] = res.proposals;
     out["accepts"] = res.accepts;
+    py::dict extra;
+    extra["launches"] = res.launches;
+    extra["mem_host_bytes"] = res.mem_host_bytes;
+    extra["mem_device_bytes"] = res.mem_device_bytes;
+    extra["mem_device_driver_bytes"] = res.mem_device_driver_bytes;
+    out["extra"] = extra;
     return out;
 }
 
@@ -100,6 +106,9 @@ py::dict solve_sa(const py::object& instance, const py::object& config, const st
     extra["device"] = sa_cuda_device_name();
     extra["launches"] = last_stats.launches;
     extra["blocks"] = last_stats.blocks;
+    extra["mem_host_bytes"] = last_stats.host_bytes;
+    extra["mem_device_bytes"] = last_stats.device_bytes;
+    extra["mem_device_driver_bytes"] = last_stats.device_driver_bytes;
     if (v2) {
         extra["chains_per_block"] = last_stats.chains_per_block;
         extra["shared_bytes_per_block"] = last_stats.shared_bytes_per_block;

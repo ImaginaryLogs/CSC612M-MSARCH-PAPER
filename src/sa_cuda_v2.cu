@@ -357,6 +357,7 @@ SaStatus solve_v2(const SaProblem &p, const SaSettings &s, SaResult &result, uin
     }
 
     check(cudaFree(nullptr), "CUDA init");  // creating the context is not timed
+    start_memory_stats();
 
     const size_t row = row_length(n);
     const size_t per_chain = chain_shared_bytes(n);
@@ -440,6 +441,8 @@ SaStatus solve_v2(const SaProblem &p, const SaSettings &s, SaResult &result, uin
     stats.t_h2d = seconds_between(e0, e1);
     stats.t_kernel = seconds_between(e1, e2);
     stats.t_d2h = seconds_between(e2, e3);
+    finish_memory_stats(stats);
+    stats.host_bytes = model_bytes(model) + vector_bytes(best_teams) + vector_bytes(accepts) + trace_bytes;
 
     pick_best_chain(p, s, model.can_swap, accepts,
                     [&](size_t c, size_t x) { return best_teams[c * k + x]; }, result);
